@@ -21,6 +21,8 @@ Root options remain `feature.roots.general`, `app`, and `server` (path or `false
 
 Missing roots are valid. Canonicalization resolves the deepest existing ancestor and appends unresolved suffixes, retaining alias-overlap detection for missing targets. Equal or nested configured roots produce diagnostics using filesystem-relative boundaries, not textual prefixes.
 
+Discovered App and Server scopes are included in their respective generated TypeScript projects. This applies to custom roots and nested features, independently of optional route and auto-import registration.
+
 Root-level group discovery selects only immediate project children starting with `(`, validates their names, and scans each selected group subtree with the full-stack grammar. It never turns the entire project root into an ordinary feature container. Symlink group roots are rejected. Overlap checks compare selected group subtrees against configured roots, including canonical aliases, to avoid scanning one physical subtree twice. Ordinary project directories, native project `shared/`, and `app/pages/(group)` are untouched.
 
 ## Discovery grammar

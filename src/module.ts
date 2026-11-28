@@ -8,6 +8,7 @@ import { registerFeatureComposables } from './integrations/composables.js'
 import type { ComposablesOptions } from './integrations/composables.js'
 import { registerFeaturePages, type PagesOptions } from './integrations/pages.js'
 import { registerFeatureServer, type ServerOptions } from './integrations/server.js'
+import { registerFeatureTypeSources } from './integrations/type-sources.js'
 import { registerFeatureFlags } from './integrations/flags.js'
 import type { FlagsOptions } from './integrations/flag-bindings.js'
 import type { RootOptions } from './core/types.js'
@@ -54,6 +55,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     const logger = useLogger('@up-nuxt/features')
     for (const diagnostic of result.diagnostics)
       logger.warn(`[${diagnostic.code}] ${diagnostic.message}`)
+    registerFeatureTypeSources(result.registry, nuxt)
     await registerFeatureComponents(result.registry, options.components ?? {}, nuxt)
     await registerFeatureComposables(result.registry, options.composables ?? {}, nuxt)
     await registerFeaturePages(result.registry, options.pages ?? {}, nuxt, prefixFor)
