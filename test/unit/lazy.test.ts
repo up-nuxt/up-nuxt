@@ -225,3 +225,93 @@ it('waits for asynchronous shared rollback before retrying a lazy factory', asyn
   expect(factory).toHaveBeenCalledTimes(2)
   await container.dispose()
 })
+
+it('rejects a lazy shared retry on shutdown before its previous rollback finishes', async () => {
+  const cleanup = Promise.withResolvers<undefined>()
+  const cleaned = vi.fn()
+  const factory = vi.fn(() => ({ value: 42 })).mockImplementationOnce(() => {
+    onServiceDispose(async () => {
+      await cleanup.promise
+      cleaned()
+    })
+    throw new Error('first failed')
+  })
+  const loader = vi.fn(async () => ({ default: defineService(factory) }))
+  const lazy = defineLazyService(loader)
+  const owner = defineService(() => ({ request: useService(lazy) }))
+  const container = createServiceContainer({ lazy, owner })
+  const other = createServiceContainer({ lazy })
+  await expect(container.use('lazy')).rejects.toThrow('first failed')
+
+  const results = Promise.allSettled([container.use('lazy'), container.use('lazy')])
+  const owned = Promise.allSettled([container.use('owner').request])
+  const finished = vi.fn()
+  const ownedFinished = vi.fn()
+  void results.then(finished)
+  void owned.then(ownedFinished)
+  const otherInstance = await other.use('lazy')
+  await new Promise<void>(resolve => setImmediate(resolve))
+
+  const disposal = container.dispose()
+  const disposed = vi.fn()
+  void disposal.then(disposed, disposed)
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve))
+    const cancelled = {
+      status: 'rejected',
+      reason: expect.objectContaining({ message: expect.stringContaining('disposed') }),
+    }
+    expect(ownedFinished).toHaveBeenCalledWith([cancelled])
+    expect(finished).toHaveBeenCalledWith([cancelled, cancelled])
+    expect(cleaned).not.toHaveBeenCalled()
+    expect(disposed).not.toHaveBeenCalled()
+    expect(await other.use('lazy')).toBe(otherInstance)
+  }
+  finally {
+    cleanup.resolve(undefined)
+    await Promise.all([results, owned, disposal, other.dispose()])
+  }
+  expect(factory).toHaveBeenCalledTimes(2)
+  expect(loader).toHaveBeenCalledOnce()
+  expect(cleaned).toHaveBeenCalledOnce()
+  expect(disposed).toHaveBeenCalledOnce()
+})
+
+it('cancels a failed owner’s subscription while the shared lazy retry remains live', async () => {
+  const cleanup = Promise.withResolvers<undefined>()
+  const factory = vi.fn(() => 42).mockImplementationOnce(() => {
+    onServiceDispose(() => cleanup.promise)
+    throw new Error('first failed')
+  })
+  const lazy = defineLazyService(async () => ({ default: defineService(factory) }))
+  const requests: Promise<number>[] = []
+  const owner = defineService(() => {
+    requests.push(useService(lazy))
+    throw new Error('owner failed')
+  })
+  const container = createServiceContainer({ lazy, owner })
+  await expect(container.use('lazy')).rejects.toThrow('first failed')
+  const rootRequest = container.use('lazy')
+  const finished = vi.fn()
+  void rootRequest.then(finished, finished)
+
+  try {
+    expect(() => container.use('owner')).toThrow('owner failed')
+    const outcome = vi.fn()
+    void Promise.allSettled(requests).then(outcome)
+    await new Promise<void>(resolve => setImmediate(resolve))
+    expect(outcome).toHaveBeenCalledWith([{
+      status: 'rejected',
+      reason: expect.objectContaining({ message: expect.stringContaining('owner is disposing or disposed') }),
+    }])
+    expect(finished).not.toHaveBeenCalled()
+    expect(factory).toHaveBeenCalledOnce()
+    cleanup.resolve(undefined)
+    await expect(rootRequest).resolves.toBe(42)
+    expect(factory).toHaveBeenCalledTimes(2)
+  }
+  finally {
+    cleanup.resolve(undefined)
+    await container.dispose()
+  }
+})

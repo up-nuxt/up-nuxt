@@ -411,3 +411,68 @@ it('validates and caches the same default export from a lazy module', async () =
   expect(reads).toBe(1)
   await container.dispose()
 })
+
+it('rejects a stateful then getter on a lazy result before Promise delivery', async () => {
+  const substitute = vi.fn((resolve: (replacement: string) => void) => resolve('substituted'))
+  const value = withGetter('then', vi.fn()
+    .mockReturnValueOnce(undefined)
+    .mockReturnValue(substitute))
+  const implementation = defineService((): unknown => value)
+  const lazy = defineLazyService(async () => ({ default: implementation }))
+  const container = createServiceContainer({ lazy })
+  try {
+    await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
+    expect(substitute).not.toHaveBeenCalled()
+  }
+  finally {
+    await container.dispose()
+  }
+})
+
+it('preserves ordinary results with an inert then property and rolls back a lazy factory that returns one', async () => {
+  const value = withGetter('then', () => undefined)
+  const cleanup = vi.fn()
+  const implementation = defineService(() => {
+    onServiceDispose(cleanup)
+    return value
+  })
+  const lazy = defineLazyService(async () => ({ default: implementation }))
+  const container = createServiceContainer({ regular: implementation, lazy })
+
+  expect(container.use('regular')).toBe(value)
+  await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
+  expect(cleanup).toHaveBeenCalledOnce()
+  await container.dispose()
+  expect(cleanup).toHaveBeenCalledTimes(2)
+})
+
+it.each(['use', 'create'] as const)('rejects a then property added before lazy %s delivery', async (operation) => {
+  const value = { original: true }
+  const substitute = vi.fn((resolve: (replacement: string) => void) => resolve('substituted'))
+  const implementation = defineService(() => {
+    queueMicrotask(() => { Object.assign(value, withGetter('then', () => substitute)) })
+    return value
+  })
+  const lazy = defineLazyService(async () => ({ default: implementation }))
+  const container = createServiceContainer({ lazy })
+
+  const request = operation === 'use' ? container.use('lazy') : container.create('lazy')
+  await expect(request).rejects.toThrow(/lazy service "lazy".*then/i)
+  expect(substitute).not.toHaveBeenCalled()
+  await container.dispose()
+})
+
+it('checks a cached lazy value again on each delivery', async () => {
+  const value = { original: true }
+  const substitute = vi.fn()
+  const factory = vi.fn(() => value)
+  const lazy = defineLazyService(async () => ({ default: defineService(factory) }))
+  const container = createServiceContainer({ lazy })
+
+  await expect(container.use('lazy')).resolves.toBe(value)
+  Object.assign(value, withGetter('then', () => substitute))
+  await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
+  expect(factory).toHaveBeenCalledOnce()
+  expect(substitute).not.toHaveBeenCalled()
+  await container.dispose()
+})

@@ -64,14 +64,34 @@ export function onServiceDispose(callback: Cleanup): void {
   instance.callbacks.push(callback)
 }
 
-interface LoadObserver<T> {
+interface ResolutionObserver<T> {
   resolve?: (value: T) => void
   reject?: (reason: unknown) => void
 }
 
-function observeLoad<T>(work: Promise<T>, observer: LoadObserver<T>) {
-  // A loader can outlive its consumers. These handlers retain only the detachable observer.
+function observeResolution<T>(work: Promise<T>, observer: ResolutionObserver<T>) {
+  // Loading and rollback can outlive a request. Pending work retains only the detachable observer.
   void work.then(value => observer.resolve?.(value), (error: unknown) => observer.reject?.(error))
+}
+
+function loadImplementation(definition: Parameters<typeof loadDefinition>[0], label: string) {
+  return loadDefinition(definition).catch((cause: unknown) => {
+    throw new Error(`Failed to load service "${label}".`, { cause })
+  })
+}
+
+function hasThenProperty(value: unknown): value is { then: unknown } {
+  return value !== null && (typeof value === 'object' || typeof value === 'function') && 'then' in value
+}
+
+function lazyThenError(label: string) {
+  return new TypeError(`Lazy service "${label}" must return a value without a "then" property.`)
+}
+
+function readLazyValue({ value }: Initialized, label: string) {
+  // An application value can acquire a then property after initialization.
+  if (hasThenProperty(value)) throw lazyThenError(label)
+  return value
 }
 
 export function createServiceContainer<const R extends Registry>(registry: R) {
@@ -84,7 +104,7 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
   const roots = new Set<Instance>()
   const shared = new Map<Definition, Initialized>()
   const pendingShared = new Map<Definition, Promise<Initialized>>()
-  const cancelLoads = new Set<CancelRequest>()
+  const cancelResolutions = new Set<CancelRequest>()
   const rollbacks = new Set<Promise<void>>()
   const sharedRollbacks = new Map<Definition, Promise<void>>()
   const rollbackErrors: unknown[] = []
@@ -195,13 +215,14 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
         // Inspection of application values is outside the actual factory invocation.
         frame.executing = false
       }
-      if (value !== null && (typeof value === 'object' || typeof value === 'function') && 'then' in value) {
+      if (hasThenProperty(value)) {
         const then = value.then
         if (typeof then === 'function') {
           // Observe an already-started rejection without reading a custom then getter twice.
           void Promise.resolve({ then: then.bind(value) }).catch(() => {})
           throw new TypeError(`Service "${label}" must use a synchronous factory.`)
         }
+        if (isLazyDefinition(definition)) throw lazyThenError(label)
       }
       assertOpen(owner)
       // A lazy child can read cached services while its owner is already published.
@@ -221,13 +242,13 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
   }
 
   function cancelOnClose<T>(work: Promise<T>, owner?: Instance): Promise<T> {
-    const observer: LoadObserver<T> = {}
+    const observer: ResolutionObserver<T> = {}
     const pending = new Promise<T>((resolve, reject) => {
       const pendingOwner = owner && (owner.pendingRequests ??= new Set())
       const detach = () => {
         observer.resolve = undefined
         observer.reject = undefined
-        cancelLoads.delete(cancel)
+        cancelResolutions.delete(cancel)
         pendingOwner?.delete(cancel)
       }
       const cancel = (reason: unknown) => {
@@ -240,10 +261,10 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
         resolve(value)
       }
       observer.reject = cancel
-      cancelLoads.add(cancel)
+      cancelResolutions.add(cancel)
       pendingOwner?.add(cancel)
     })
-    observeLoad(work, observer)
+    observeResolution(work, observer)
     return pending
   }
 
@@ -257,20 +278,19 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
   ) {
     const owner = isShared ? undefined : parent
     const start = () => {
-      const loaded = loadDefinition(definition).catch((cause: unknown) => {
-        throw new Error(`Failed to load service "${label}".`, { cause })
-      })
-      return cancelOnClose(loaded, owner).then((implementation) => {
-        const build = () => initialize(definition, implementation, label, args, isShared, owner)
-        const rollback = isShared ? sharedRollbacks.get(definition) : undefined
-        return rollback ? rollback.then(build) : build()
-      })
+      const loaded = loadImplementation(definition, label)
+      const rollback = isShared ? sharedRollbacks.get(definition) : undefined
+      // Wait for all prerequisites before attaching the initialization continuation.
+      const ready = rollback ? Promise.all([loaded, rollback]).then(([implementation]) => implementation) : loaded
+      return cancelOnClose(ready, owner).then(
+        implementation => initialize(definition, implementation, label, args, isShared, owner),
+      )
     }
 
     if (!isShared) {
       return start().then((result) => {
         assertOpen(owner)
-        return result.value
+        return readLazyValue(result, label)
       })
     }
 
@@ -285,8 +305,9 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     }
     return (parent ? cancelOnClose(pending, parent) : pending).then((result) => {
       assertOpen(parent)
+      const value = readLazyValue(result, label)
       if (parent) addDeferredDependency(parent, result.instance)
-      return result.value
+      return value
     })
   }
 
@@ -334,10 +355,10 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
       throw new Error('A service cleanup cannot dispose its own container.')
     }
     disposal ??= Promise.resolve().then(async () => {
-      if (cancelLoads.size) {
+      if (cancelResolutions.size) {
         const error = new Error('The service container is disposing or disposed.')
-        for (const cancel of cancelLoads) cancel(error)
-        cancelLoads.clear()
+        for (const cancel of cancelResolutions) cancel(error)
+        cancelResolutions.clear()
       }
       await Promise.all(rollbacks)
       const ordered = disposalOrder(roots, true)
