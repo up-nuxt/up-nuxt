@@ -17,7 +17,7 @@ import { generateAppTypes, generateNitroTypes, generateRegistry } from './build/
 type Options = Record<string, never>
 
 function reservedNames(services: readonly DiscoveredService[], definitionSource: string) {
-  const names = new Map([['defineService', definitionSource], ['defineLazyService', definitionSource]])
+  const names = new Map([['defineService', definitionSource]])
   for (const { useName, createName, file } of services) {
     names.set(useName, file)
     names.set(createName, file)
@@ -65,7 +65,7 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
     }, { nitro: true })
 
     const source = resolve('./runtime/index.js')
-    const definitions = [{ name: 'defineService', from: source }, { name: 'defineLazyService', from: source }]
+    const definition = { name: 'defineService', from: source }
 
     if (nuxt.options.imports.autoImport !== false) {
       const reserved = reservedNames(services.filter(service => service.environment !== 'nitro'), source)
@@ -75,7 +75,7 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
         // Also check the final merged imports, including modules registered after this one.
         nuxt.hook('app:templatesGenerated', async () => checkImportCollisions(reserved, await context.getImports(), 'Nuxt App'))
       })
-      addImports(definitions)
+      addImports(definition)
     }
 
     const reserved = reservedNames(registries.nitro, source)
@@ -85,7 +85,7 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
       config.imports ??= {}
       config.imports.imports ??= []
       checkImportCollisions(reserved, config.imports.imports, 'Nitro')
-      config.imports.imports.push(...definitions)
+      config.imports.imports.push(definition)
     })
     nuxt.hook('nitro:init', async (nitro) => {
       // Nuxt's portable Nitro fallback leaves these Unimport fields untyped.

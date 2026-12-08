@@ -7,8 +7,22 @@ import {
   onServiceDispose,
   useService,
 } from '../../src/runtime/index.js'
+import fingerprint, { getInitializations } from './fingerprint.js'
 
 describe('regular services', () => {
+  it('initializes a statically imported definition only when requested and leaves async methods intact', async () => {
+    const container = createServiceContainer({ fingerprint })
+    expect(getInitializations()).toBe(0)
+
+    const shared = container.use('fingerprint')
+    expect(container.use('fingerprint')).toBe(shared)
+    expect(getInitializations()).toBe(1)
+    expect(container.create('fingerprint')).not.toBe(shared)
+    expect(getInitializations()).toBe(2)
+    await expect(shared.generate('/audio')).resolves.toBe(6)
+    await container.dispose()
+  })
+
   it('initializes on demand and preserves identity within each container', async () => {
     const factory = vi.fn(() => ({ sessions: new Set<string>() }))
     const definition = defineService(factory)

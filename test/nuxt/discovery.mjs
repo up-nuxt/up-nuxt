@@ -68,7 +68,7 @@ try {
   const nitroSource = await readFile(join(generated, 'nitro.ts'), 'utf8')
   assert.match(browserSource, /audio\/playback\.client\.ts/)
   assert.match(browserSource, /layer-app\/services\/library\.ts/)
-  assert.doesNotMatch(browserSource, /request-info\.server|backend\/services|layer-server\/services|lib\/fingerprint/)
+  assert.doesNotMatch(browserSource, /request-info\.server|backend\/services|layer-server\/services/)
   assert.match(ssrSource, /request-info\.server\.ts/)
   assert.doesNotMatch(ssrSource, /playback\.client|backend\/services|layer-server\/services/)
   assert.match(nitroSource, /backend\/services\/database\.ts/)
@@ -78,8 +78,9 @@ try {
   async function checkImports(disabled = false) {
     for (const file of ['types/imports.d.ts', 'types/nitro-imports.d.ts']) {
       const imports = await readFile(join(consumer, '.nuxt', file), 'utf8')
-      if (disabled) assert.doesNotMatch(imports, /defineLazyService|defineService/)
-      else assert.match(imports, /defineLazyService/)
+      if (disabled) assert.doesNotMatch(imports, /\bdefineService\b/)
+      else assert.match(imports, /\bdefineService\b/)
+      assert.doesNotMatch(imports, /defineLazyService/)
       assert.doesNotMatch(imports, /useDatabaseService|createAudioPlaybackService|useCounterService/)
     }
   }
@@ -100,7 +101,9 @@ try {
   assert.deepEqual(accessors.createAudioPlaybackService('/track', 2, 'tag'), {
     path: '/track', volume: 2, tags: ['tag'], label: 'APP_BROWSER_ONLY_SENTINEL',
   })
-  assert.equal(await accessors.useFingerprintService(), 'LAZY_IMPLEMENTATION_SENTINEL')
+  const fingerprint = accessors.useFingerprintService()
+  assert.equal(accessors.useFingerprintService(), fingerprint)
+  assert.equal(await fingerprint.generate(), 'FINGERPRINT_SERVICE_SENTINEL')
   await container.dispose()
   console.log('Explicit fixture container binding passed.')
 
@@ -115,11 +118,8 @@ try {
   assert.match(serverText, /APP_SSR_ONLY_SENTINEL/)
   assert.doesNotMatch(serverText, /APP_BROWSER_ONLY_SENTINEL/)
   assert.match(serverText, /NITRO_ONLY_SENTINEL/)
-  const lazy = client.find(file => file.code.includes('LAZY_IMPLEMENTATION_SENTINEL'))
-  assert.ok(lazy)
-  assert.ok(client.some(file => file.name !== lazy.name && file.code.includes(lazy.name)))
-  assert.doesNotMatch(lazy.code, /APP_UNIVERSAL_SENTINEL|APP_BROWSER_ONLY_SENTINEL/)
-  console.log('Production browser, SSR and Nitro bundle isolation and lazy chunks passed.')
+  assert.match(clientText, /FINGERPRINT_SERVICE_SENTINEL/)
+  console.log('Production browser, SSR and Nitro bundle isolation passed.')
 
   await temporaryFixtureFile('ui/composables/conflict.ts', 'export function useDatabaseService() {}', () => {
     run('prepare', { failure: /Nuxt App auto-import "useDatabaseService"/ })
@@ -135,7 +135,7 @@ try {
     run('prepare', { failure: /Duplicate Nuxt App service ID "database"/ })
   })
   await temporaryFixtureFile('ui/services/invalid.ts', 'export default { invalid: true }\n', () => {
-    run('typecheck', { failure: /not assignable to type 'Definition'/ })
+    run('typecheck', { failure: /\.nuxt\/services\/browser\.ts.*Property '\[serviceFactory\]' is missing in type '\{ invalid: boolean; \}'/ })
   })
   await temporaryFixtureFile('ui/services/dependent.ts', [
     "import type { BrowserAccessors } from '#up-nuxt/services/app-types'",

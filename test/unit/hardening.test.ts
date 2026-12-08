@@ -1,34 +1,32 @@
 import { expect, it, vi } from 'vitest'
 import type { ServiceDefinition } from '../../src/runtime/core/definition.js'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
-import { createService, defineLazyService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
 
 function withGetter<Key extends PropertyKey, Value>(key: Key, get: () => Value): Readonly<Record<Key, Value>> {
   return Object.defineProperty({}, key, { configurable: true, enumerable: true, get }) as Readonly<Record<Key, Value>>
 }
 
-it('rejects a lazy ownership edge that closes a cycle through a shared dependency', async () => {
+it('rolls back a synchronous initialization cycle through an owned child and shared dependency', async () => {
   const calls: string[] = []
-  const parent: ServiceDefinition<[], { child: Promise<void> }> = defineService(() => {
+  const parent: ServiceDefinition<[], void> = defineService(() => {
     onServiceDispose(() => { calls.push('parent') })
-    return { child: createService(child) }
+    createService(child)
   })
   const intermediate = defineService(() => {
-    useService(parent)
     onServiceDispose(() => { calls.push('intermediate') })
+    useService(parent)
   })
-  const child = defineLazyService(async () => ({
-    default: defineService(() => {
-      onServiceDispose(() => { calls.push('child') })
-      useService(intermediate)
-    }),
-  }))
+  const child = defineService(() => {
+    onServiceDispose(() => { calls.push('child') })
+    useService(intermediate)
+  })
   const container = createServiceContainer({ parent, child, intermediate })
 
-  await expect(container.use('parent').child).rejects.toThrow('parent -> child -> intermediate -> parent')
-  expect(calls).toEqual(['child'])
+  expect(() => container.use('parent')).toThrow('parent -> child -> intermediate -> parent')
+  expect(calls).toEqual(['intermediate', 'child', 'parent'])
   await container.dispose()
-  expect(calls).toEqual(['child', 'intermediate', 'parent'])
+  expect(calls).toEqual(['intermediate', 'child', 'parent'])
 })
 
 it('allows an independent factory to read its own already-initialized shared definition', async () => {
@@ -83,63 +81,33 @@ it('blocks retry of a failed shared ancestor while its failed independent descen
   await container.dispose()
 })
 
-it('settles a failed owner’s lazy requests while the shared implementation is still loading', async () => {
-  const gate = Promise.withResolvers<undefined>()
-  const factory = vi.fn(() => 42)
-  const implementation = defineService(factory)
-  const lazy = defineLazyService(async () => {
-    await gate.promise
-    return { default: implementation }
+it('releases only the failed owner’s child across containers that use the same definition', async () => {
+  const cleaned: number[] = []
+  let nextId = 0
+  const resource = defineService(() => {
+    const id = ++nextId
+    onServiceDispose(() => { cleaned.push(id) })
+    return { id }
   })
-  const requests: Promise<number>[] = []
+  const failure = new Error('owner failed')
   const owner = defineService(() => {
-    requests.push(createService(lazy), useService(lazy))
-    throw new Error('owner failed')
+    expect(useService(resource)).toBe(shared)
+    createService(resource)
+    throw failure
   })
-  const container = createServiceContainer({ owner, lazy })
-  const foreign = createServiceContainer({ lazy })
-  let rejectedBeforeLoad = false
-  try {
-    expect(() => container.use('owner')).toThrow('owner failed')
-    const foreignRequest = foreign.use('lazy')
-    void foreignRequest.catch(() => {})
-    const failures = Promise.allSettled(requests)
-    void failures.then(() => { rejectedBeforeLoad = true })
-    await new Promise<void>(resolve => setImmediate(resolve))
-    expect(rejectedBeforeLoad).toBe(true)
-    for (const result of await failures) {
-      expect(result).toMatchObject({
-        status: 'rejected',
-        reason: expect.objectContaining({ message: expect.stringContaining('owner is disposing or disposed') }),
-      })
-    }
-    expect(factory).not.toHaveBeenCalled()
-    gate.resolve(undefined)
-    await expect(foreignRequest).resolves.toBe(42)
-  }
-  finally {
-    gate.resolve(undefined)
-    await Promise.all([container.dispose(), foreign.dispose()])
-  }
-})
+  const container = createServiceContainer({ owner, resource })
+  const foreign = createServiceContainer({ resource })
+  const shared = container.use('resource')
+  const foreignShared = foreign.use('resource')
 
-it('observes abandoned factory-scoped lazy rejections after initialization fails', async () => {
-  const gate = Promise.withResolvers<undefined>()
-  const lazy = defineLazyService(async () => {
-    await gate.promise
-    throw new Error('late loader failure')
-  })
-  const owner = defineService(() => {
-    void createService(lazy)
-    void useService(lazy)
-    throw new Error('owner failed')
-  })
-  const container = createServiceContainer({ owner, lazy })
-  expect(() => container.use('owner')).toThrow('owner failed')
-  gate.resolve(undefined)
+  expect(() => container.use('owner')).toThrow(failure)
+  expect(cleaned).toEqual([3])
+  expect(container.use('resource')).toBe(shared)
+  expect(foreign.use('resource')).toBe(foreignShared)
+  await foreign.dispose()
+  expect(cleaned).toEqual([3, 2])
   await container.dispose()
-  // Vitest reports any unhandled rejections at the end of this event-loop turn.
-  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(cleaned).toEqual([3, 2, 1])
 })
 
 it('does not expose the surrounding factory through cleanup thenable inspection', async () => {
@@ -314,58 +282,57 @@ it('keeps a shared diamond live until all of its consumers and owned children ar
   }
 })
 
-it('prevents publication when a loaded factory queues shutdown before its shared commit', async () => {
-  const factoryStarted = Promise.withResolvers<undefined>()
+it('publishes the shared result before a factory’s queued shutdown runs', async () => {
+  const requested = Promise.withResolvers<{ disposal: Promise<void> }>()
   const cleanup = vi.fn()
-  let shuttingDown: Promise<void> | undefined
-  const implementation = defineService(() => {
+  const factory = vi.fn(() => {
     onServiceDispose(cleanup)
-    queueMicrotask(() => {
-      shuttingDown = container.dispose()
-      factoryStarted.resolve(undefined)
-    })
+    queueMicrotask(() => requested.resolve({ disposal: container.dispose() }))
     return {}
   })
-  const lazy = defineLazyService(async () => ({ default: implementation }))
-  const container = createServiceContainer({ lazy, alias: lazy })
-  const resolutions = Promise.allSettled([container.use('lazy'), container.use('alias')])
-  await factoryStarted.promise
-  for (const result of await resolutions) {
-    expect(result).toMatchObject({
-      status: 'rejected',
-      reason: expect.objectContaining({ message: expect.stringContaining('disposed') }),
-    })
-  }
-  await shuttingDown
+  const service = defineService(factory)
+  const container = createServiceContainer({ service, alias: service })
+
+  const shared = container.use('service')
+  expect(container.use('alias')).toBe(shared)
+  expect(factory).toHaveBeenCalledOnce()
+  const { disposal } = await requested.promise
+  await disposal
   expect(cleanup).toHaveBeenCalledOnce()
   expect(() => container.use('alias')).toThrow('disposed')
 })
 
-it('isolates overlapping shutdowns from the shared loading operation', async () => {
+it('isolates overlapping shutdowns of containers that share a definition', async () => {
   const gate = Promise.withResolvers<undefined>()
-  const failure = new Error('synchronous loader failure')
-  const factory = vi.fn(() => ({}))
-  const implementation = defineService(factory)
-  const loader = vi.fn(async () => {
-    await gate.promise
-    return { default: implementation }
-  }).mockImplementationOnce(() => { throw failure })
-  const lazy = defineLazyService(loader)
-  const first = createServiceContainer({ lazy })
-  const second = createServiceContainer({ lazy })
-  const live = createServiceContainer({ lazy })
-  await expect(first.use('lazy')).rejects.toHaveProperty('cause', failure)
-  const aborted = Promise.allSettled([first.use('lazy'), second.create('lazy')])
-  const requested = Promise.all([live.use('lazy'), live.create('lazy')])
-  await Promise.all([first.dispose(), second.dispose()])
-  expect((await aborted).map(result => result.status)).toEqual(['rejected', 'rejected'])
-  expect(factory).not.toHaveBeenCalled()
-  gate.resolve(undefined)
-  const [shared, independent] = await requested
-  expect(shared).not.toBe(independent)
-  expect(factory).toHaveBeenCalledTimes(2)
-  expect(loader).toHaveBeenCalledTimes(2)
-  await live.dispose()
+  const failure = new Error('initialization failed')
+  const factory = vi.fn(() => ({})).mockImplementationOnce(() => {
+    onServiceDispose(() => gate.promise)
+    throw failure
+  })
+  const service = defineService(factory)
+  const first = createServiceContainer({ service })
+  const second = createServiceContainer({ service })
+  const live = createServiceContainer({ service })
+
+  expect(() => first.use('service')).toThrow(failure)
+  expect(() => first.use('service')).toThrow('still rolling back')
+  const shared = live.use('service')
+  expect(second.use('service')).not.toBe(shared)
+  const firstDisposal = first.dispose()
+  const firstFinished = vi.fn()
+  void firstDisposal.then(firstFinished)
+  try {
+    await second.dispose()
+    expect(firstFinished).not.toHaveBeenCalled()
+    expect(live.use('service')).toBe(shared)
+    expect(live.create('service')).not.toBe(shared)
+  }
+  finally {
+    gate.resolve(undefined)
+    await Promise.all([firstDisposal, live.dispose()])
+  }
+  expect(firstFinished).toHaveBeenCalledOnce()
+  expect(factory).toHaveBeenCalledTimes(4)
 })
 
 it('waits for descendant rollback before shutting down a retained shared dependency', async () => {
@@ -398,81 +365,38 @@ it('waits for descendant rollback before shutting down a retained shared depende
   expect(calls).toEqual(['rollback started', 'rollback ended', 'dependency'])
 })
 
-it('validates and caches the same default export from a lazy module', async () => {
-  const definition = defineService(() => 42)
-  let reads = 0
-  const lazy = defineLazyService(async () => withGetter('default', () => {
-    if (++reads !== 1) throw new Error('module default was read twice')
-    return definition
-  }))
-  const container = createServiceContainer({ lazy })
-  await expect(container.use('lazy')).resolves.toBe(42)
-  await expect(container.create('lazy')).resolves.toBe(42)
-  expect(reads).toBe(1)
-  await container.dispose()
-})
-
-it('rejects a stateful then getter on a lazy result before Promise delivery', async () => {
-  const substitute = vi.fn((resolve: (replacement: string) => void) => resolve('substituted'))
-  const value = withGetter('then', vi.fn()
-    .mockReturnValueOnce(undefined)
-    .mockReturnValue(substitute))
-  const implementation = defineService((): unknown => value)
-  const lazy = defineLazyService(async () => ({ default: implementation }))
-  const container = createServiceContainer({ lazy })
-  try {
-    await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
-    expect(substitute).not.toHaveBeenCalled()
-  }
-  finally {
-    await container.dispose()
-  }
-})
-
-it('preserves ordinary results with an inert then property and rolls back a lazy factory that returns one', async () => {
-  const value = withGetter('then', () => undefined)
+it('rejects a callable then getter and observes its rejection without reading the getter twice', async () => {
+  const rejected = new Error('already-started promise')
+  const then = vi.fn((_resolve: unknown, reject: (reason: Error) => void) => reject(rejected))
+  const getThen = vi.fn().mockReturnValueOnce(then).mockImplementation(() => {
+    throw new Error('the getter was read twice')
+  })
+  const value = withGetter('then', getThen)
   const cleanup = vi.fn()
-  const implementation = defineService(() => {
+  const service = defineService((): unknown => {
     onServiceDispose(cleanup)
     return value
   })
-  const lazy = defineLazyService(async () => ({ default: implementation }))
-  const container = createServiceContainer({ regular: implementation, lazy })
+  const container = createServiceContainer({ service })
 
-  expect(container.use('regular')).toBe(value)
-  await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
+  expect(() => container.use('service')).toThrow('must use a synchronous factory')
   expect(cleanup).toHaveBeenCalledOnce()
   await container.dispose()
-  expect(cleanup).toHaveBeenCalledTimes(2)
+  expect(getThen).toHaveBeenCalledOnce()
+  expect(then).toHaveBeenCalledOnce()
 })
 
-it.each(['use', 'create'] as const)('rejects a then property added before lazy %s delivery', async (operation) => {
-  const value = { original: true }
-  const substitute = vi.fn((resolve: (replacement: string) => void) => resolve('substituted'))
-  const implementation = defineService(() => {
-    queueMicrotask(() => { Object.assign(value, withGetter('then', () => substitute)) })
+it('preserves the identity of a synchronous result with an inert then property', async () => {
+  const value = withGetter('then', () => undefined)
+  const cleanup = vi.fn()
+  const service = defineService(() => {
+    onServiceDispose(cleanup)
     return value
   })
-  const lazy = defineLazyService(async () => ({ default: implementation }))
-  const container = createServiceContainer({ lazy })
+  const container = createServiceContainer({ service })
 
-  const request = operation === 'use' ? container.use('lazy') : container.create('lazy')
-  await expect(request).rejects.toThrow(/lazy service "lazy".*then/i)
-  expect(substitute).not.toHaveBeenCalled()
+  expect(container.use('service')).toBe(value)
+  expect(container.use('service')).toBe(value)
   await container.dispose()
-})
-
-it('checks a cached lazy value again on each delivery', async () => {
-  const value = { original: true }
-  const substitute = vi.fn()
-  const factory = vi.fn(() => value)
-  const lazy = defineLazyService(async () => ({ default: defineService(factory) }))
-  const container = createServiceContainer({ lazy })
-
-  await expect(container.use('lazy')).resolves.toBe(value)
-  Object.assign(value, withGetter('then', () => substitute))
-  await expect(container.use('lazy')).rejects.toThrow(/lazy service "lazy".*then/i)
-  expect(factory).toHaveBeenCalledOnce()
-  expect(substitute).not.toHaveBeenCalled()
-  await container.dispose()
+  expect(cleanup).toHaveBeenCalledOnce()
 })

@@ -1,15 +1,13 @@
 import { expectTypeOf } from 'vitest'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
-import { createService, defineLazyService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import fingerprint from '../unit/fingerprint.js'
+import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
 
 const settings = defineService(() => ({ theme: 'dark' as const }))
 const player = defineService((source: string, volume = 1, ...tags: string[]) => ({ source, volume, tags }))
 const optional = defineService((value?: number) => value)
 const rest = defineService((...ids: number[]) => ids)
-const lazyPlayer = defineLazyService(async () => ({ default: player }))
-const lazySettings = defineLazyService(async () => ({ default: settings }))
-const imported = defineLazyService(() => import('../unit/fingerprint.js'))
-const container = createServiceContainer({ settings, player, optional, rest, lazyPlayer, lazySettings, imported })
+const container = createServiceContainer({ settings, player, optional, rest, fingerprint })
 
 const createPlayer = (source: string, volume?: number, ...tags: string[]) =>
   container.create('player', source, volume, ...tags)
@@ -19,29 +17,20 @@ expectTypeOf(container.use('optional')).toEqualTypeOf<number | undefined>()
 expectTypeOf(container.create('optional', 1)).toEqualTypeOf<number | undefined>()
 expectTypeOf(container.use('rest')).toEqualTypeOf<number[]>()
 expectTypeOf(container.create('rest', 1, 2)).toEqualTypeOf<number[]>()
-expectTypeOf(container.use('lazySettings')).toEqualTypeOf<Promise<{ theme: 'dark' }>>()
-expectTypeOf(container.use('imported')).toEqualTypeOf<Promise<{ generate: (path: string) => Promise<number> }>>()
-expectTypeOf(container.create('lazyPlayer', '/audio', undefined, 'loop'))
-  .toEqualTypeOf<Promise<{ source: string, volume: number, tags: string[] }>>()
+expectTypeOf(container.use('fingerprint')).toEqualTypeOf<{ generate: (path: string) => Promise<number> }>()
 
 defineService(() => {
   expectTypeOf(useService(settings)).toEqualTypeOf<{ theme: 'dark' }>()
-  expectTypeOf(useService(lazySettings)).toEqualTypeOf<Promise<{ theme: 'dark' }>>()
   expectTypeOf(createService(player, '/audio')).toEqualTypeOf<ReturnType<typeof createPlayer>>()
-  expectTypeOf(createService(lazyPlayer, '/audio')).toEqualTypeOf<Promise<ReturnType<typeof createPlayer>>>()
   onServiceDispose(async () => {})
   // @ts-expect-error Required factory parameters prohibit shared access.
   useService(player)
-  // @ts-expect-error The same restriction applies to lazy definitions.
-  useService(lazyPlayer)
   // @ts-expect-error The argument tuple is inferred from the definition.
   createService(player, 10)
 })
 
 // @ts-expect-error Required factory parameters prohibit shared access.
 container.use('player')
-// @ts-expect-error The same restriction applies to lazy definitions.
-container.use('lazyPlayer')
 // @ts-expect-error Unknown registry key.
 container.use('unknown')
 // @ts-expect-error Missing required argument.
@@ -50,16 +39,10 @@ container.create('player')
 container.create('player', '/audio', 'loud')
 // @ts-expect-error Incorrect rest argument.
 container.create('player', '/audio', 1, false)
-// @ts-expect-error Lazy independent creation also requires its arguments.
-container.create('lazyPlayer')
 // @ts-expect-error Async factories are unsupported.
 defineService(async () => 1)
 // @ts-expect-error A possibly asynchronous factory is unsupported.
 defineService(() => Math.random() > 0.5 ? 1 : Promise.resolve(1))
-// @ts-expect-error A loader must resolve to a module with a regular service as its default export.
-defineLazyService(async () => ({ default: lazySettings }))
-// @ts-expect-error A bare factory is not a service definition.
-defineLazyService(async () => ({ default: () => 1 }))
 
 const selectedKey = Math.random() > 0.5 ? 'player' : 'optional'
 const selectedDefinition = Math.random() > 0.5 ? player : optional

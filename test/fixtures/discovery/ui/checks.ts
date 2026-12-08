@@ -4,8 +4,8 @@ import type { Container as SsrContainer } from '#build/services/ssr'
 
 export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, browserContainer: BrowserContainer, ssrContainer: SsrContainer) {
   const database: 'APP_UNIVERSAL_SENTINEL' = browser.useDatabaseService().label
-  const lazy: Promise<'LAZY_IMPLEMENTATION_SENTINEL'> = browser.useFingerprintService()
-  const createLazy: Promise<'LAZY_IMPLEMENTATION_SENTINEL'> = browser.createFingerprintService()
+  const fingerprint: { generate: () => Promise<'FINGERPRINT_SERVICE_SENTINEL'> } = browser.useFingerprintService()
+  const fingerprintResult: Promise<'FINGERPRINT_SERVICE_SENTINEL'> = browser.createFingerprintService().generate()
   const player: { path: string, volume: number, tags: string[] } = browser.createAudioPlaybackService('/a', undefined, 'tag')
   const defaultVolume: number = browser.createAudioPlaybackService('/a').volume
   const library: string | undefined = browser.useLibraryService().genre
@@ -14,7 +14,6 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   const genericPlayer: string = browserContainer.create('audio.playback', '/a').path
   const genericSsr: 'APP_SSR_ONLY_SENTINEL' = ssrContainer.use('request-info')
   const regularDefinition = defineService(() => database)
-  const lazyDefinition = defineLazyService(() => import('./lib/fingerprint.ts'))
   // @ts-expect-error The shared accessor requires a zero-argument factory.
   browser.useAudioPlaybackService()
   // @ts-expect-error The generated independent accessor requires the path.
@@ -35,5 +34,5 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   browser.useConditionalService()
   // @ts-expect-error Runtime accessors are not auto-imported in Milestone 2.
   useDatabaseService()
-  return { database, lazy, createLazy, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition, lazyDefinition }
+  return { database, fingerprint, fingerprintResult, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition }
 }

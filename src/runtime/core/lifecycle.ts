@@ -1,7 +1,6 @@
 import type { Definition } from './definition.js'
 
 export type Cleanup = () => void | PromiseLike<void>
-export type CancelRequest = (reason: Error) => void
 
 export interface Instance {
   readonly definition: Definition
@@ -10,9 +9,7 @@ export interface Instance {
   readonly children: Instance[]
   readonly dependencies: Set<Instance>
   readonly owner?: Instance
-  pendingRequests?: Set<CancelRequest>
   descendantRollbacks?: Set<Promise<void>>
-  closed: boolean
 }
 
 export function newInstance(definition: Definition, label: string, owner?: Instance): Instance {
@@ -23,44 +20,7 @@ export function newInstance(definition: Definition, label: string, owner?: Insta
     callbacks: [],
     children: [],
     dependencies: new Set(),
-    closed: false,
   }
-}
-
-export function isClosed(instance: Instance | undefined): boolean {
-  for (let current = instance; current; current = current.owner) {
-    if (current.closed) return true
-  }
-  return false
-}
-
-export function assertAcyclicEdge(consumer: Instance, dependency: Instance) {
-  const previous = new Map<Instance, Instance | undefined>([[dependency, undefined]])
-  const pending = [dependency]
-  for (let instance = pending.pop(); instance; instance = pending.pop()) {
-    if (instance === consumer) {
-      const path: string[] = []
-      for (let current: Instance | undefined = consumer; current; current = previous.get(current)) {
-        path.push(current.label)
-      }
-      throw new Error(`Circular service dependency: ${[consumer.label, ...path.reverse()].join(' -> ')}.`)
-    }
-
-    for (const edges of [instance.children, instance.dependencies]) {
-      for (const next of edges) {
-        if (previous.has(next)) continue
-        previous.set(next, instance)
-        pending.push(next)
-      }
-    }
-  }
-
-}
-
-export function addDeferredDependency(consumer: Instance, dependency: Instance) {
-  if (consumer.dependencies.has(dependency)) return
-  assertAcyclicEdge(consumer, dependency)
-  consumer.dependencies.add(dependency)
 }
 
 export function disposalOrder(roots: Iterable<Instance>, includeShared: boolean): Instance[] {
@@ -95,7 +55,6 @@ export function disposalOrder(roots: Iterable<Instance>, includeShared: boolean)
 
 function* takeCleanups(instances: Instance[]) {
   for (const instance of instances) {
-    instance.closed = true
     instance.children.length = 0
     instance.dependencies.clear()
     let callback = instance.callbacks.pop()

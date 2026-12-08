@@ -149,7 +149,7 @@ export function checkImportCollisions(
     if (entry.type) continue
     const name = entry.as || entry.name
     const owner = reserved.get(name)
-    const ownDefinition = (name === 'defineService' || name === 'defineLazyService')
+    const ownDefinition = name === 'defineService'
       && name === entry.name && owner === entry.from
     if (owner && !ownDefinition) {
       fail(`${scope} auto-import "${name}" from "${entry.from}" collides with "${owner}".`)

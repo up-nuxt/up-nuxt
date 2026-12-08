@@ -1,14 +1,7 @@
-import type { CancelRequest, Cleanup, Instance } from './lifecycle.js'
+import type { Cleanup, Instance } from './lifecycle.js'
 import type { Definition, Resolution, ServiceArgs, SharedDefinition } from './definition.js'
-import { isLazyDefinition, loadDefinition, runFactory } from './definition.js'
-import {
-  addDeferredDependency,
-  assertAcyclicEdge,
-  disposalOrder,
-  disposeInstances,
-  isClosed,
-  newInstance,
-} from './lifecycle.js'
+import { runFactory } from './definition.js'
+import { disposalOrder, disposeInstances, newInstance } from './lifecycle.js'
 
 type Registry = Readonly<Record<string, Definition>>
 type Key<R> = Extract<keyof R, string>
@@ -64,36 +57,6 @@ export function onServiceDispose(callback: Cleanup): void {
   instance.callbacks.push(callback)
 }
 
-interface ResolutionObserver<T> {
-  resolve?: (value: T) => void
-  reject?: (reason: unknown) => void
-}
-
-function observeResolution<T>(work: Promise<T>, observer: ResolutionObserver<T>) {
-  // Loading and rollback can outlive a request. Pending work retains only the detachable observer.
-  void work.then(value => observer.resolve?.(value), (error: unknown) => observer.reject?.(error))
-}
-
-function loadImplementation(definition: Parameters<typeof loadDefinition>[0], label: string) {
-  return loadDefinition(definition).catch((cause: unknown) => {
-    throw new Error(`Failed to load service "${label}".`, { cause })
-  })
-}
-
-function hasThenProperty(value: unknown): value is { then: unknown } {
-  return value !== null && (typeof value === 'object' || typeof value === 'function') && 'then' in value
-}
-
-function lazyThenError(label: string) {
-  return new TypeError(`Lazy service "${label}" must return a value without a "then" property.`)
-}
-
-function readLazyValue({ value }: Initialized, label: string) {
-  // An application value can acquire a then property after initialization.
-  if (hasThenProperty(value)) throw lazyThenError(label)
-  return value
-}
-
 export function createServiceContainer<const R extends Registry>(registry: R) {
   const definitions = new Map(Object.entries(registry))
   const labels = new Map<Definition, string>()
@@ -103,22 +66,19 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
 
   const roots = new Set<Instance>()
   const shared = new Map<Definition, Initialized>()
-  const pendingShared = new Map<Definition, Promise<Initialized>>()
-  const cancelResolutions = new Set<CancelRequest>()
   const rollbacks = new Set<Promise<void>>()
-  const sharedRollbacks = new Map<Definition, Promise<void>>()
+  const sharedRollbacks = new Set<Definition>()
   const rollbackErrors: unknown[] = []
   const container: Container = { resolve }
   let disposal: Promise<void> | undefined
   let invokingCleanup = false
 
-  function assertOpen(owner?: Instance) {
+  function assertOpen() {
     if (disposal) throw new Error('The service container is disposing or disposed.')
     if (invokingCleanup) throw new Error('Cannot initialize services during container cleanup.')
-    if (isClosed(owner)) throw new Error('The service owner is disposing or disposed.')
   }
 
-  function assertNoCycle(definition: Definition, label: string, owner?: Instance) {
+  function assertNoCycle(definition: Definition, label: string) {
     for (let frame = active; frame; frame = frame.previous) {
       if (frame.instance.definition !== definition) continue
       const chain = [label]
@@ -127,17 +87,6 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
         if (entry === frame) break
       }
       throw new Error(`Circular service initialization: ${chain.reverse().join(' -> ')}.`)
-    }
-
-    // A lazy child starts on a new stack but still has its original owners.
-    for (let ancestor = owner; ancestor; ancestor = ancestor.owner) {
-      if (ancestor.definition !== definition) continue
-      const ownership = [label]
-      for (let entry = owner; entry; entry = entry.owner) {
-        ownership.push(entry.label)
-        if (entry === ancestor) break
-      }
-      throw new Error(`Circular service ownership: ${ownership.reverse().join(' -> ')}.`)
     }
   }
 
@@ -172,35 +121,25 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
   }
 
   function rollback(instance: Instance, isShared: boolean) {
-    const ordered = disposalOrder([instance], false)
-    for (const owned of ordered) {
-      owned.closed = true
-      if (owned.pendingRequests?.size) {
-        const reason = new Error('The service owner is disposing or disposed.')
-        for (const cancel of owned.pendingRequests) cancel(reason)
-      }
-    }
-
-    const cleanup = disposeInstances(ordered, invokeCleanup, rollbackErrors)
+    const cleanup = disposeInstances(disposalOrder([instance], false), invokeCleanup, rollbackErrors)
     const pending = cleanup && trackRollback(instance, cleanup)
     const descendants = instance.descendantRollbacks
     if (isShared && (pending || descendants?.size)) {
-      const completed = Promise.all([pending, ...(descendants ?? [])]).then(() => {
+      sharedRollbacks.add(instance.definition)
+      void Promise.all([pending, ...(descendants ?? [])]).then(() => {
         sharedRollbacks.delete(instance.definition)
       })
-      sharedRollbacks.set(instance.definition, completed)
     }
   }
 
   function initialize(
     definition: Definition,
-    implementation: Parameters<typeof runFactory>[0],
     label: string,
     args: unknown[],
     isShared: boolean,
     owner?: Instance,
   ): Initialized {
-    assertOpen(owner)
+    assertOpen()
     const instance = newInstance(definition, label, owner)
     const previous = active
     const frame = { container, instance, previous, executing: true }
@@ -209,24 +148,21 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     let value: unknown
     try {
       try {
-        value = runFactory(implementation, args)
+        value = runFactory(definition, args)
       }
       finally {
         // Inspection of application values is outside the actual factory invocation.
         frame.executing = false
       }
-      if (hasThenProperty(value)) {
+      if (value !== null && (typeof value === 'object' || typeof value === 'function') && 'then' in value) {
         const then = value.then
         if (typeof then === 'function') {
           // Observe an already-started rejection without reading a custom then getter twice.
           void Promise.resolve({ then: then.bind(value) }).catch(() => {})
           throw new TypeError(`Service "${label}" must use a synchronous factory.`)
         }
-        if (isLazyDefinition(definition)) throw lazyThenError(label)
       }
-      assertOpen(owner)
-      // A lazy child can read cached services while its owner is already published.
-      if (owner && implementation !== definition) assertAcyclicEdge(owner, instance)
+      assertOpen()
     }
     catch (error) {
       rollback(instance, isShared)
@@ -241,96 +177,19 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     return { instance, value }
   }
 
-  function cancelOnClose<T>(work: Promise<T>, owner?: Instance): Promise<T> {
-    const observer: ResolutionObserver<T> = {}
-    const pending = new Promise<T>((resolve, reject) => {
-      const pendingOwner = owner && (owner.pendingRequests ??= new Set())
-      const detach = () => {
-        observer.resolve = undefined
-        observer.reject = undefined
-        cancelResolutions.delete(cancel)
-        pendingOwner?.delete(cancel)
-      }
-      const cancel = (reason: unknown) => {
-        detach()
-        reject(reason)
-      }
-
-      observer.resolve = (value) => {
-        detach()
-        resolve(value)
-      }
-      observer.reject = cancel
-      cancelResolutions.add(cancel)
-      pendingOwner?.add(cancel)
-    })
-    observeResolution(work, observer)
-    return pending
-  }
-
-  function resolveLazy(
-    definition: Parameters<typeof loadDefinition>[0],
-    label: string,
-    isShared: boolean,
-    args: unknown[],
-    parent?: Instance,
-    cached?: Initialized,
-  ) {
-    const owner = isShared ? undefined : parent
-    const start = () => {
-      const loaded = loadImplementation(definition, label)
-      const rollback = isShared ? sharedRollbacks.get(definition) : undefined
-      // Wait for all prerequisites before attaching the initialization continuation.
-      const ready = rollback ? Promise.all([loaded, rollback]).then(([implementation]) => implementation) : loaded
-      return cancelOnClose(ready, owner).then(
-        implementation => initialize(definition, implementation, label, args, isShared, owner),
-      )
-    }
-
-    if (!isShared) {
-      return start().then((result) => {
-        assertOpen(owner)
-        return readLazyValue(result, label)
-      })
-    }
-
-    let pending = cached ? Promise.resolve(cached) : pendingShared.get(definition)
-    if (!pending) {
-      pending = start().then((result) => {
-        assertOpen()
-        shared.set(definition, result)
-        return result
-      }).finally(() => pendingShared.delete(definition))
-      pendingShared.set(definition, pending)
-    }
-    return (parent ? cancelOnClose(pending, parent) : pending).then((result) => {
-      assertOpen(parent)
-      const value = readLazyValue(result, label)
-      if (parent) addDeferredDependency(parent, result.instance)
-      return value
-    })
-  }
-
   function resolve(definition: Definition, isShared: boolean, args: unknown[], parent?: Instance) {
-    assertOpen(parent)
+    assertOpen()
     const label = labels.get(definition)
     if (label === undefined) throw new Error('Service definition is missing from this container.')
     const owner = isShared ? undefined : parent
     let result = isShared ? shared.get(definition) : undefined
-    if (!result) assertNoCycle(definition, label, owner)
-
-    if (isLazyDefinition(definition)) {
-      const pending = resolveLazy(definition, label, isShared, args, parent, result)
-      // A factory can fail before it can return its request to a caller.
-      if (parent) void pending.catch(() => {})
-      return pending
-    }
 
     if (!result) {
+      assertNoCycle(definition, label)
       if (isShared && sharedRollbacks.has(definition)) {
         throw new Error(`Service "${label}" is still rolling back a failed initialization.`)
       }
-      result = initialize(definition, definition, label, args, isShared, owner)
+      result = initialize(definition, label, args, isShared, owner)
       if (isShared) shared.set(definition, result)
     }
     if (isShared) parent?.dependencies.add(result.instance)
@@ -355,14 +214,8 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
       throw new Error('A service cleanup cannot dispose its own container.')
     }
     disposal ??= Promise.resolve().then(async () => {
-      if (cancelResolutions.size) {
-        const error = new Error('The service container is disposing or disposed.')
-        for (const cancel of cancelResolutions) cancel(error)
-        cancelResolutions.clear()
-      }
       await Promise.all(rollbacks)
       const ordered = disposalOrder(roots, true)
-      pendingShared.clear()
       sharedRollbacks.clear()
       shared.clear()
       definitions.clear()

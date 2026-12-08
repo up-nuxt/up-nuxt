@@ -1,5 +1,6 @@
 import module, { type ModuleOptions } from '@up-nuxt/services'
-import { createService, defineLazyService, defineService, onServiceDispose, useService } from '@up-nuxt/services/runtime'
+import type * as runtime from '@up-nuxt/services/runtime'
+import { createService, defineService, onServiceDispose, useService } from '@up-nuxt/services/runtime'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 type Assert<T extends true> = T
@@ -12,7 +13,11 @@ const invalidOptions: ModuleOptions = {
 void [module, options, invalidOptions]
 
 const parameterized = defineService((name: string) => ({ name } as const))
-const literal = defineLazyService(async () => ({ default: defineService(() => 'ready' as const) }))
+export type RuntimeExports = Assert<Equal<keyof typeof runtime,
+  'defineService' | 'useService' | 'createService' | 'onServiceDispose'
+>>
+
+const literal = defineService(() => 'ready' as const)
 const composite = defineService(() => {
   onServiceDispose(async () => {})
   const worker = createService(parameterized, 'job')
@@ -24,7 +29,7 @@ const composite = defineService(() => {
 const _resolve = () => useService(composite)
 export type Contract = Assert<Equal<ReturnType<typeof _resolve>, {
   worker: { readonly name: string }
-  status: Promise<'ready'>
+  status: 'ready'
 }>>
 // @ts-expect-error Neither a native async factory nor a thenable is a synchronous service.
 defineService(async () => 1)

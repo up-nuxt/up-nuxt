@@ -164,16 +164,16 @@ describe('naming and registry conflicts', () => {
 })
 
 describe('registry generation', () => {
-  it('emits deterministic imports, typed binding metadata and no eager implementation import', () => {
-    const app = identifyService('app', join(workspace, 'app services/lazy.ts'), ['lazy.ts'])
+  it('emits deterministic static imports and typed accessor metadata', () => {
+    const app = identifyService('app', join(workspace, 'app services/search.ts'), ['search.ts'])
     const definition = join(workspace, 'library/runtime/core/definition.js')
     const container = join(workspace, 'library/runtime/core/container.js')
     const output = generateRegistry([app], { definitions: definition, container })
     expect(generateRegistry([app], { definitions: definition, container })).toBe(output)
     expect(output).toContain(`import service0 from ${JSON.stringify(app.file.split(sep).join('/'))}`)
     expect(output).toContain('} satisfies Record<string, Definition>)')
-    expect(output).toContain("useLazyService: binding.use(\"lazy\")")
-    expect(output).toContain("{ name: 'useLazyService', id: 'lazy', operation: 'use' }")
+    expect(output).toContain("useSearchService: binding.use(\"search\")")
+    expect(output).toContain("{ name: 'useSearchService', id: 'search', operation: 'use' }")
     expect(output).not.toContain('import(')
   })
 

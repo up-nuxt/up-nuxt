@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
-import { createService, defineLazyService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
 
 describe('service lifecycle', () => {
   it('awaits asynchronous callbacks in reverse registration order', async () => {
@@ -201,22 +201,50 @@ describe('retry after rollback', () => {
   })
 })
 
-it('drains a deep graph built through lazy dependencies', async () => {
+it('drains a deep chain of shared instances in dependency order', async () => {
   const count = 10_000
   const cleaned: number[] = []
-  const pending: Promise<void>[] = []
   const definitions = Array.from({ length: count }, (_, index) =>
-    defineLazyService(async () => ({
-      default: defineService(() => {
-        onServiceDispose(() => { cleaned.push(index) })
-        const next = definitions[index + 1]
-        if (next) pending.push(useService(next))
-      }),
-    })))
+    defineService(() => {
+      onServiceDispose(() => { cleaned.push(index) })
+      const next = definitions[index + 1]
+      if (next) useService(next)
+    }))
   const registry = Object.fromEntries(definitions.map((definition, index) => [String(index), definition]))
   const container = createServiceContainer(registry)
-  await Promise.all(definitions.map((_, index) => container.use(String(index))))
-  await Promise.all(pending)
+  for (let index = count - 1; index >= 0; index--) container.use(String(index))
   await container.dispose()
   expect(cleaned).toEqual(definitions.map((_, index) => index))
+})
+
+it('shares an asynchronous rollback barrier across aliases and clears it after cleanup', async () => {
+  const gate = Promise.withResolvers<undefined>()
+  const failure = new Error('initialization failed')
+  const factory = vi.fn(() => ({})).mockImplementationOnce(() => {
+    onServiceDispose(() => gate.promise)
+    throw failure
+  })
+  const service = defineService(factory)
+  const container = createServiceContainer({ first: service, alias: service })
+
+  let original: unknown
+  try {
+    try {
+      container.use('first')
+    }
+    catch (error) {
+      original = error
+    }
+    expect(original).toBe(failure)
+    expect(() => container.use('alias')).toThrow('still rolling back')
+    expect(factory).toHaveBeenCalledOnce()
+  }
+  finally {
+    gate.resolve(undefined)
+  }
+
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(container.use('alias')).toBe(container.use('first'))
+  expect(factory).toHaveBeenCalledTimes(2)
+  await container.dispose()
 })
