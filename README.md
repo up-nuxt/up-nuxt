@@ -2,7 +2,7 @@
 
 A Composition API for application services in Nuxt. Services are ordinary TypeScript factories that compose other services and declare how to release their resources. The core is functional, framework-independent, and initialized on demand.
 
-**Milestone 1 · 0.1.0 groundwork.** The service core, Nuxt module entry, and development playground are implemented. The module entry supplies the build foundation. Application and server lifecycle integration will come in later milestones.
+**Milestone 2 · 0.1.0 groundwork.** Nuxt discovers service declarations during setup and generates typed registries for the browser, Nuxt SSR and Nitro. The definition helpers can be auto-imported in App and Nitro code. Resolving services from application code will require the respective lifecycle adapter in a future milestone.
 
 ## API
 
@@ -53,6 +53,55 @@ For example, `defineLazyService(() => import('./fingerprint-service'))` loads it
 
 The internal test and adapter entry uses `createServiceContainer(registry)` with typed `use(key)`, `create(key, ...args)`, and `dispose()` operations. The registry maps keys to definitions and supplies diagnostic names. Context-based calls inside factories take those same definition objects. Root calls to the internal `create` belong to the container. Application calls to `createService` require an active factory owner. The container API is internal.
 
+## Service files and generated accessors
+
+Add `@up-nuxt/services` to your Nuxt `modules`, then put a default-exported service definition in a conventional services directory.
+
+```text
+app/services/music-brainz.ts           music-brainz       Nuxt App (browser and SSR)
+app/services/audio/playback.client.ts  audio.playback     browser
+app/services/request-info.server.ts    request-info       Nuxt SSR App
+server/services/storage/index.ts       storage.index      Nitro
+```
+
+```ts
+// app/services/audio/playback.client.ts
+export default defineService((path: string, volume = 1, ...tags: string[]) => ({
+  path, volume, tags,
+}))
+```
+
+The example works as a declaration today. The generated browser binding has the following types when supplied with a matching internal binding.
+
+```ts
+createAudioPlaybackService(path: string, volume?: number, ...tags: string[]): {
+  path: string
+  volume: number
+  tags: string[]
+}
+```
+
+Its shared accessor is typed as `never` because `path` is required. The same restriction applies to keyed shared resolution. Regular accessors have synchronous result types, and lazy accessors return promises. The five runtime exports from `@up-nuxt/services/runtime` are unchanged. Only `defineService` and `defineLazyService` are registered with Nuxt auto-imports in this milestone.
+
+### Discovery and names
+
+- Nuxt Kit resolves the App source and server directories for the project and its normal Nuxt layers. Each directory's optional `services/` subtree is scanned recursively. Identical physical roots in the same scope are scanned once. Layers have equal priority for service conflicts. The module uses Nuxt's layer directories and `serverDir`, with no extra scanning of arbitrary Nitro `scanDirs` or Features directories.
+- Only lowercase `.ts` extensions are supported. JavaScript, `.mts`, `.cts`, declarations such as `.d.ts`, names with a `.test` or `.spec` segment, dotfiles, hidden directories, `node_modules`, `__tests__`, `__fixtures__`, and files excluded by Nuxt's ignore configuration are skipped. Discovery reads paths and metadata without evaluating service modules. Generated TypeScript checks that the default export is a service definition.
+- Directory and filename segments must match `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`. Digits are allowed after the leading letter. Repeated hyphens, underscores, uppercase, and additional dots are invalid. An optional App suffix `.client` or `.server` selects the environment and is removed from the ID. Nitro services use unsuffixed names. `index.ts` is literal: `storage/index.ts` becomes `storage.index`. There are no additional reserved stems beyond the naming grammar and generated-name collision rules.
+- IDs join path segments with dots. Accessor names concatenate PascalCase words and use the `use…Service` and `create…Service` conventions. App and Nitro are separate naming spaces. Within each, duplicate IDs and names are errors, including `foo-bar.ts` versus `foo/bar.ts` and client-only versus SSR-only declarations with the same ID. The App has one naming space so it can generate unambiguous types for both builds.
+- A configured source or server directory may resolve through an explicitly configured parent alias. The services directory itself and non-ignored symlinks below it are rejected. Repeated physical files, including hard links where the filesystem provides file identities, are rejected. Generated imports use escaped absolute paths with forward slashes. Spaces are supported. Paths with bundler query or fragment characters (`?` or `#`) and literal POSIX backslashes are rejected. Build output embeds resolved paths, so regenerate it after relocating the project.
+- Restart the development server after adding, removing or renaming service files, including changes to their environment suffix, or after introducing or fixing a naming collision.
+
+### Generated artifacts and integration
+
+The internal artifacts under `buildDir/services/` include `browser.ts`, `ssr.ts` and `nitro.ts`. Each exports its static `registry`, generic container types, `accessorImports` metadata and a `bindAccessors(binding)` function. That function accepts a typed, explicit binding and does not create containers. App registry types are also available through the internal type-only module `#up-nuxt/services/app-types`. Nitro supplies a separate internal virtual module `#up-nuxt/services/nitro` with a server type declaration. These are build artifacts for the adapters and fixtures.
+
+The module keeps each artifact's imports scoped to its environment and attaches no registry to an App or Nitro entry point. The integration fixture explicitly binds or imports each matching artifact and checks actual production bundles. The static import of a lazy declaration preserves the dynamic import of its implementation. Chunk placement ultimately depends on the bundler and deployment target.
+
+Generated names are checked against known Nuxt App imports, including composables, utilities, presets and module registrations, and against configured and resolved Nitro imports, including server utilities. With either environment's auto-imports disabled, the module respects that setting. Generated accessors are metadata at this stage, so later adapters must still validate any additional names contributed at their own registration point. Explicit local symbols and imports outside Nuxt's import lists are outside this collision check.
+
+A service definition that relies on generated accessor types from the registry currently being inferred can create a TypeScript inference cycle, even when it calls another service. An explicit type on the exported definition, for example `ReturnType<typeof defineService<() => MyService>>`, or an independently typed dependency breaks that cycle. A factory return annotation alone may be insufficient. Current service factories can use explicit imports and the existing in-factory composition interface. Nuxt can include the source of a typed Nitro route in the App project while inferring route response types. The internal Nitro virtual registry remains server-scoped, so use a server-internal entry point such as a plugin when consuming it directly during this milestone.
+
 ## Identity and ownership
 
 - The definition object is the shared cache key within a container. Registry keys referencing the same definition are aliases. Diagnostics use the first registered key. Separate definition objects and separate containers initialize independently.
@@ -92,9 +141,10 @@ pnpm test
 pnpm test:types
 pnpm build
 pnpm test:package
+pnpm test:nuxt
 pnpm typecheck:playground
 pnpm build:playground
 pnpm dev
 ```
 
-Milestone 1 covers explicit containers and synchronous factories. File discovery, generated accessors, Nuxt auto-imports, Vue effect scopes, Nitro and SSR request ownership, and bundler-level code splitting validation are future work. The core has no dependency on the other `@up-nuxt` modules.
+The core uses explicit containers and synchronous factories. Nuxt App and Nitro runtime bindings, Vue Effect Scope ownership and request-scoped services are future work. The core has no dependency on the other `@up-nuxt` modules.
