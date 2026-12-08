@@ -1,0 +1,57 @@
+{
+  "name": "@up-nuxt/services",
+  "version": "0.1.0",
+  "description": "Composition and resource ownership for Nuxt application services.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/up-nuxt/services.git"
+  },
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/module.mjs",
+  "exports": {
+    ".": {
+      "types": "./dist/types.d.mts",
+      "import": "./dist/module.mjs"
+    },
+    "./runtime": {
+      "types": "./dist/runtime/index.d.ts",
+      "import": "./dist/runtime/index.js"
+    }
+  },
+  "scripts": {
+    "build": "nuxt-module-build build",
+    "build:playground": "nuxt build playground",
+    "dev": "pnpm build && nuxt dev playground",
+    "lint": "eslint .",
+    "prepack": "pnpm build",
+    "test": "vitest run",
+    "test:package": "node test/package/exports.mjs && tsc --strict --skipLibCheck --noEmit --target ES2024 --module NodeNext test/package/consumer.mts",
+    "test:types": "tsc --noEmit -p test/types/tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "typecheck:playground": "nuxt typecheck playground"
+  },
+  "dependencies": {
+    "@nuxt/kit": "4.7.1",
+    "@nuxt/schema": "4.7.1"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.7.1"
+  },
+  "devDependencies": {
+    "@nuxt/eslint-config": "1.17.0",
+    "@nuxt/module-builder": "1.0.4",
+    "@types/node": "24.19.2",
+    "eslint": "10.16.0",
+    "nuxt": "4.7.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "vue": "3.5.47",
+    "vue-tsc": "3.4.1"
+  },
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
+  "packageManager": "pnpm@12.26.0"
+}

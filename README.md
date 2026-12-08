@@ -1,0 +1,92 @@
+# @up-nuxt/services
+
+A Composition API for application services in Nuxt. Services are ordinary TypeScript factories that compose other services and declare how to release their resources. The core is functional, framework-independent, and initialized on demand.
+
+**Milestone 1 · 0.1.0 groundwork.** The service core, Nuxt module entry, and development playground are implemented. The module entry supplies the build foundation. Application and server lifecycle integration will come in later milestones.
+
+## API
+
+The module entry is `@up-nuxt/services`. The current runtime functions are explicit imports from `@up-nuxt/services/runtime`.
+
+| Function | Contract |
+| --- | --- |
+| `defineService(factory)` | Defines a service with a synchronous factory. TypeScript infers the full argument tuple and returned value. |
+| `defineLazyService(loader)` | Defers loading. The loader returns a promise for a module whose default export is a regular service definition. |
+| `useService(definition)` | Resolves a shared dependency from inside a service factory. The target factory must be callable without arguments. |
+| `createService(definition, ...args)` | Constructs an independent child from inside a service factory. |
+| `onServiceDispose(callback)` | Registers synchronous or asynchronous cleanup for the current service. |
+
+```ts
+import {
+  createService,
+  defineService,
+  onServiceDispose,
+  useService,
+} from '@up-nuxt/services/runtime'
+
+const settings = defineService(() => ({ volume: 0.5 }))
+
+const player = defineService((volume: number) => {
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+
+  onServiceDispose(() => {
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
+  })
+
+  return {
+    play(after: number) {
+      const timer = setTimeout(() => timers.delete(timer), after)
+      timers.add(timer)
+      return volume
+    },
+  }
+})
+
+export default defineService(() => {
+  const { volume } = useService(settings)
+  return { player: createService(player, volume) }
+})
+```
+
+For example, `defineLazyService(() => import('./fingerprint-service'))` loads its implementation on first request. The loaded factory is synchronous and may return asynchronous methods. Both lazy resolution modes return promises. Concurrent calls share implementation loading across containers and shared initialization within each container. Independent creations still run the factory for every call.
+
+The internal test and adapter entry uses `createServiceContainer(registry)` with typed `use(key)`, `create(key, ...args)`, and `dispose()` operations. The registry maps keys to definitions and supplies diagnostic names. Context-based calls inside factories take those same definition objects. Root calls to the internal `create` belong to the container. Application calls to `createService` require an active factory owner. The container API is internal.
+
+## Identity and ownership
+
+- The definition object is the shared cache key within a container. Registry keys referencing the same definition are aliases. Diagnostics use the first registered key. Separate definition objects and separate containers initialize independently.
+- Every successful independent creation has its own lifecycle record, even when two factories return the same object, function, or primitive. A service factory owns its independent children. The container owns shared instances and independent instances created through its explicit root interface.
+- Cleanup runs for every consumer before its shared dependencies and owned children. A shared dependency lives until the whole container shuts down. Each service runs its callbacks in reverse registration order. Unrelated branches can drain in either order. The core rejects initialization cycles and any deferred dependency or ownership edge that would make this ordering impossible. An already-initialized shared instance can be read by a separate instance of the same definition when the resulting graph remains acyclic.
+
+## Errors, rollback, and shutdown
+
+- A factory failure reports the original error and rolls back that attempt and its owned resources. Failed descendants start their own rollback promptly. A failed shared attempt can retry after asynchronous rollback of its failed descendants has also settled. A regular shared lookup reports that rollback is pending in the meantime, and a lazy shared lookup waits. Shared dependencies that initialized successfully remain container-owned.
+- Shutdown starts synchronously, blocks new resolution and publication, and returns one completion promise for concurrent callers. It awaits pending rollback and then drains the live instance graph. Cleanup failures are collected in an `AggregateError` without interrupting other cleanup.
+- Cleanup must never return or await shutdown of the same container, directly or indirectly. The core detects reentry during synchronous callback execution and thenable inspection. After a callback suspends, its shutdown call is indistinguishable from an external concurrent call and returns the same in-progress promise. Awaiting that promise from cleanup deadlocks. The rule also applies to cross-container cleanup that would form a shutdown cycle.
+- Shutdown rejects pending lazy requests. If a factory fails, its own pending lazy requests reject immediately even when the module load continues. A factory-scoped request can still be awaited and will report its rejection to that caller. Shared initialization already requested remains container-owned. The underlying module load can continue for other containers, and the loader itself is never cancelled.
+
+## Synchronous factory and type limits
+
+Factory composition APIs and cleanup registration require the current synchronous factory invocation. Promise continuations, queued microtasks, thenable inspection and cleanup callbacks run outside that context. Invalid context, missing definitions and prohibited reentry can throw synchronously even when a lazy service would otherwise return a promise.
+
+The core checks callable `then` members because lazy resolution uses standard promises. Factories with thenable results are rejected, including when a result type was erased to `unknown` before reaching the runtime check. Wrap unconstrained generic factories in a concrete synchronous factory to preserve useful parameter and result types. TypeScript's `Parameters` and `ReturnType` use the last visible overload rather than preserving overload relationships.
+
+## Development
+
+Use Node.js 24.15+ within the Node 24 line, or Node 26, with pnpm.
+
+```sh
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:types
+pnpm build
+pnpm test:package
+pnpm typecheck:playground
+pnpm build:playground
+pnpm dev
+```
+
+Milestone 1 covers explicit containers and synchronous factories. File discovery, generated accessors, Nuxt auto-imports, Vue effect scopes, Nitro and SSR request ownership, and bundler-level code splitting validation are future work. The core has no dependency on the other `@up-nuxt` modules.
