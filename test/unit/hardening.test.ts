@@ -142,6 +142,7 @@ it('does not expose the surrounding factory through cleanup thenable inspection'
   const registered = vi.fn()
   const then = vi.fn((resolve?: (() => unknown) | null) => resolve?.())
   const cleanup = {
+    // oxlint-disable-next-line unicorn/no-thenable -- Exercise the getter read during cleanup assimilation.
     get then() {
       onServiceDispose(registered)
       return then
@@ -167,6 +168,7 @@ it('does not expose the surrounding factory through cleanup thenable inspection'
 it('does not expose factory context while checking the returned value for a then method', async () => {
   const registered = vi.fn()
   const service = defineService(() => ({
+    // oxlint-disable-next-line unicorn/no-thenable -- Inspect context when the runtime checks the result for a thenable.
     get then() {
       expect(() => onServiceDispose(registered)).toThrow('synchronous service factory')
       return undefined
@@ -181,6 +183,7 @@ it('does not expose factory context while checking the returned value for a then
 it('rejects reentrant keyed resolution while inspecting a factory result', async () => {
   const inspected = vi.fn()
   const service = defineService(() => ({
+    // oxlint-disable-next-line unicorn/no-thenable -- Trigger reentry during the runtime's thenable check.
     get then() {
       inspected()
       expect(() => container.use('service')).toThrow('validating a factory result')
