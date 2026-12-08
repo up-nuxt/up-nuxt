@@ -3,6 +3,10 @@ import type { ServiceDefinition } from '../../src/runtime/core/definition.js'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
 import { createService, defineLazyService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
 
+function withGetter<Key extends PropertyKey, Value>(key: Key, get: () => Value): Readonly<Record<Key, Value>> {
+  return Object.defineProperty({}, key, { configurable: true, enumerable: true, get }) as Readonly<Record<Key, Value>>
+}
+
 it('rejects a lazy ownership edge that closes a cycle through a shared dependency', async () => {
   const calls: string[] = []
   const parent: ServiceDefinition<[], { child: Promise<void> }> = defineService(() => {
@@ -141,13 +145,10 @@ it('observes abandoned factory-scoped lazy rejections after initialization fails
 it('does not expose the surrounding factory through cleanup thenable inspection', async () => {
   const registered = vi.fn()
   const then = vi.fn((resolve?: (() => unknown) | null) => resolve?.())
-  const cleanup = {
-    // oxlint-disable-next-line unicorn/no-thenable -- Exercise the getter read during cleanup assimilation.
-    get then() {
-      onServiceDispose(registered)
-      return then
-    },
-  } as PromiseLike<void>
+  const cleanup = withGetter('then', () => {
+    onServiceDispose(registered)
+    return then
+  }) as PromiseLike<void>
   const child = defineService(() => {
     onServiceDispose(() => cleanup)
     throw new Error('init failed')
@@ -167,28 +168,25 @@ it('does not expose the surrounding factory through cleanup thenable inspection'
 
 it('does not expose factory context while checking the returned value for a then method', async () => {
   const registered = vi.fn()
-  const service = defineService(() => ({
-    // oxlint-disable-next-line unicorn/no-thenable -- Inspect context when the runtime checks the result for a thenable.
-    get then() {
-      expect(() => onServiceDispose(registered)).toThrow('synchronous service factory')
-      return undefined
-    },
-  }))
+  const getThen = vi.fn(() => {
+    expect(() => onServiceDispose(registered)).toThrow('synchronous service factory')
+    return undefined
+  })
+  const service = defineService(() => withGetter('then', getThen))
   const container = createServiceContainer({ service })
-  expect(container.use('service').then).toBeUndefined()
+  const value = container.use('service')
+  expect(getThen).toHaveBeenCalledOnce()
+  expect(value.then).toBeUndefined()
   await container.dispose()
   expect(registered).not.toHaveBeenCalled()
 })
 
 it('rejects reentrant keyed resolution while inspecting a factory result', async () => {
   const inspected = vi.fn()
-  const service = defineService(() => ({
-    // oxlint-disable-next-line unicorn/no-thenable -- Trigger reentry during the runtime's thenable check.
-    get then() {
-      inspected()
-      expect(() => container.use('service')).toThrow('validating a factory result')
-      return undefined
-    },
+  const service = defineService(() => withGetter('then', () => {
+    inspected()
+    expect(() => container.use('service')).toThrow('validating a factory result')
+    return undefined
   }))
   const container = createServiceContainer({ service })
   expect(container.use('service')).toBe(container.use('service'))
@@ -403,11 +401,9 @@ it('waits for descendant rollback before shutting down a retained shared depende
 it('validates and caches the same default export from a lazy module', async () => {
   const definition = defineService(() => 42)
   let reads = 0
-  const lazy = defineLazyService(async () => ({
-    get default() {
-      if (++reads !== 1) throw new Error('module default was read twice')
-      return definition
-    },
+  const lazy = defineLazyService(async () => withGetter('default', () => {
+    if (++reads !== 1) throw new Error('module default was read twice')
+    return definition
   }))
   const container = createServiceContainer({ lazy })
   await expect(container.use('lazy')).resolves.toBe(42)
