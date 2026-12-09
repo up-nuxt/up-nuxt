@@ -1,6 +1,7 @@
 import type { NuxtModule } from '@nuxt/schema'
 import {
   addImports,
+  addNitroPlugin,
   addServerTemplate,
   addTemplate,
   addTypeTemplate,
@@ -8,11 +9,21 @@ import {
   createResolver,
   defineNuxtModule,
   getLayerDirectories,
+  getNitroVersion,
 } from '@nuxt/kit'
 import { join } from 'node:path'
 import type { DiscoveredService, ImportEntry } from './build/discovery.js'
 import { checkImportCollisions, discoverServices, serviceRegistries } from './build/discovery.js'
-import { generateAppTypes, generateNitroTypes, generateRegistry } from './build/generation.js'
+import {
+  generateAppTypes,
+  generateNitroAccessors,
+  generateNitroPlugin,
+  generateNitroTypes,
+  generateRegistry,
+  nitroAccessorNames,
+  nitroAccessorsId,
+  nitroRegistryId,
+} from './build/generation.js'
 
 type Options = Record<string, never>
 
@@ -31,6 +42,9 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
     compatibility: { nuxt: '^4.7.1' },
   },
   async setup(_options, nuxt) {
+    if (getNitroVersion(nuxt) !== 2) {
+      throw new Error('[@up-nuxt/services] This release requires the Nuxt Nitro 2 integration.')
+    }
     const { resolve } = createResolver(import.meta.url)
     const services = await discoverServices(getLayerDirectories(nuxt).flatMap(dirs => [
       { directory: join(dirs.app, 'services'), scope: 'app' },
@@ -48,10 +62,23 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
       addTemplate({ filename, write: true, getContents: () => contents })
     }
 
+    const source = resolve('./runtime/index.js')
+    const adapter = resolve('./runtime/nitro/adapter.js')
+    // Nitro dev externalizes physical files in buildDir. The plugin belongs in Nitro's VFS.
+    const plugin = resolve(nuxt.options.buildDir, 'services/nitro-plugin.mjs')
     addServerTemplate({
-      filename: '#up-nuxt/services/nitro',
+      filename: plugin,
+      getContents: () => generateNitroPlugin(adapter),
+    })
+    addNitroPlugin({ nitro2: plugin })
+    addServerTemplate({
+      filename: nitroRegistryId,
       // Nitro's virtual module is JavaScript and does not rely on TypeScript transforms in buildDir.
       getContents: () => generateRegistry(registries.nitro),
+    })
+    addServerTemplate({
+      filename: nitroAccessorsId,
+      getContents: () => generateNitroAccessors(registries.nitro, source, adapter),
     })
     addTypeTemplate({
       filename: 'types/services-app.d.ts',
@@ -61,10 +88,11 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
     addTypeTemplate({
       filename: 'types/services-nitro.d.ts',
       write: true,
-      getContents: generateNitroTypes,
-    }, { nitro: true })
+      getContents: () => generateNitroTypes(registries.nitro, source, types.definitions),
+    // Nuxt's App type checker follows typed route declarations into server source.
+    // Only the explicit module's types are referenced there; runtime resolution stays in Nitro.
+    }, { nitro: true, nuxt: true })
 
-    const source = resolve('./runtime/index.js')
     const definition = { name: 'defineService', from: source }
 
     if (nuxt.options.imports.autoImport !== false) {
@@ -78,21 +106,35 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
       addImports(definition)
     }
 
-    const reserved = reservedNames(registries.nitro, source)
+    const reserved = reservedNames(registries.nitro, nitroAccessorsId)
+    const names = nitroAccessorNames(registries.nitro)
+    for (const name of names) {
+      if (!reserved.has(name)) reserved.set(name, nitroAccessorsId)
+    }
     nuxt.hook('nitro:config', (config) => {
+      // Configured plugins come before Nitro's scanned App and layer plugins.
+      config.plugins = [plugin, ...(config.plugins ?? []).filter(path => path !== plugin)]
       // Kit's addServerImports initializes imports even when explicitly set to false.
       if (config.imports === false || config.imports?.autoImport === false) return
       config.imports ??= {}
       config.imports.imports ??= []
-      checkImportCollisions(reserved, config.imports.imports, 'Nitro')
-      config.imports.imports.push(definition)
+      checkImportCollisions(reserved, config.imports.imports, 'Nitro', nitroAccessorsId)
+      const existing = new Set(config.imports.imports.filter(entry => !entry.type && !entry.disabled && entry.from === nitroAccessorsId
+        && (!entry.as || entry.as === entry.name)).map(entry => entry.name))
+      config.imports.imports.push(...names.filter(name => !existing.has(name)).map(name => ({ name, from: nitroAccessorsId })))
     })
     nuxt.hook('nitro:init', async (nitro) => {
       // Nuxt's portable Nitro fallback leaves these Unimport fields untyped.
       const options = nitro.options as { imports?: false | { autoImport?: boolean } }
-      const imports = nitro.unimport as { getImports(): Promise<ImportEntry[]> } | undefined
+      const imports = nitro.unimport as {
+        getImports(): Promise<ImportEntry[]>
+        getInternalContext(): { staticImports: ImportEntry[], dynamicImports: ImportEntry[] }
+      } | undefined
       if (options.imports && options.imports.autoImport !== false && imports) {
-        checkImportCollisions(reserved, await imports.getImports(), 'Nitro')
+        const resolved = await imports.getImports()
+        const { staticImports, dynamicImports } = imports.getInternalContext()
+        // Check the original candidates too, before Unimport's priority rules hide a collision.
+        checkImportCollisions(reserved, [...staticImports, ...dynamicImports, ...resolved], 'Nitro', nitroAccessorsId)
       }
     })
   },

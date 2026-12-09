@@ -138,20 +138,23 @@ export interface ImportEntry {
   readonly as?: string
   readonly from: string
   readonly type?: boolean
+  readonly disabled?: boolean
 }
 
 export function checkImportCollisions(
   reserved: ReadonlyMap<string, string>,
   imports: readonly ImportEntry[],
   scope: string,
+  source?: string,
 ) {
   for (const entry of imports) {
-    if (entry.type) continue
+    if (entry.type || entry.disabled) continue
     const name = entry.as || entry.name
     const owner = reserved.get(name)
     const ownDefinition = name === 'defineService'
       && name === entry.name && owner === entry.from
-    if (owner && !ownDefinition) {
+    const ownAccessor = source === entry.from && entry.name === name
+    if (owner && !ownDefinition && !ownAccessor) {
       fail(`${scope} auto-import "${name}" from "${entry.from}" collides with "${owner}".`)
     }
   }

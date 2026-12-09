@@ -1,6 +1,7 @@
 import type { BrowserAccessors, SsrAccessors } from '#up-nuxt/services/app-types'
 import type { Container as BrowserContainer } from '#build/services/browser'
 import type { Container as SsrContainer } from '#build/services/ssr'
+import type * as AppImports from '#build/imports'
 
 export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, browserContainer: BrowserContainer, ssrContainer: SsrContainer) {
   const database: 'APP_UNIVERSAL_SENTINEL' = browser.useDatabaseService().label
@@ -32,7 +33,7 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   browserContainer.use('audio.playback')
   // @ts-expect-error Every possible factory must accept zero arguments for shared access.
   browser.useConditionalService()
-  // @ts-expect-error Runtime accessors are not auto-imported in Milestone 2.
-  useDatabaseService()
+  // @ts-expect-error Nitro accessors are absent from the actual Nuxt App imports module.
+  type _NitroAccessor = typeof AppImports.useDatabaseService
   return { database, fingerprint, fingerprintResult, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition }
 }

@@ -59,7 +59,7 @@ function* takeCleanups(instances: Instance[]) {
     instance.dependencies.clear()
     let callback = instance.callbacks.pop()
     while (callback) {
-      yield callback
+      yield { callback, serviceId: instance.label }
       callback = instance.callbacks.pop()
     }
   }
@@ -68,22 +68,23 @@ function* takeCleanups(instances: Instance[]) {
 export function disposeInstances(
   instances: Instance[],
   invoke: (callback: Cleanup) => void | Promise<void>,
-  errors: unknown[],
+  onError: (error: unknown, serviceId: string) => void,
 ): void | Promise<void> {
   const cleanups = takeCleanups(instances)
 
   function drain(): void | Promise<void> {
     for (let next = cleanups.next(); !next.done; next = cleanups.next()) {
+      const { callback, serviceId } = next.value
       try {
-        const pending = invoke(next.value)
+        const pending = invoke(callback)
         if (pending) {
           return pending.catch((error: unknown) => {
-            errors.push(error)
+            onError(error, serviceId)
           }).then(drain)
         }
       }
       catch (error) {
-        errors.push(error)
+        onError(error, serviceId)
       }
     }
   }

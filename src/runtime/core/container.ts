@@ -26,6 +26,17 @@ interface Frame {
   executing: boolean
 }
 
+interface RollbackFailure {
+  readonly serviceId: string
+  readonly initializationError: unknown
+  readonly error: unknown
+}
+
+interface ContainerOptions {
+  readonly requireOwnerForCreate?: boolean
+  readonly reportRollbackError?: (failure: RollbackFailure) => void | PromiseLike<void>
+}
+
 // Only the synchronous factory call stack is ambient. Containers and cached values are explicit.
 let active: Frame | undefined
 
@@ -57,7 +68,7 @@ export function onServiceDispose(callback: Cleanup): void {
   instance.callbacks.push(callback)
 }
 
-export function createServiceContainer<const R extends Registry>(registry: R) {
+export function createServiceContainer<const R extends Registry>(registry: R, options?: ContainerOptions) {
   const definitions = new Map(Object.entries(registry))
   const labels = new Map<Definition, string>()
   for (const [label, definition] of definitions) {
@@ -69,13 +80,16 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
   const rollbacks = new Set<Promise<void>>()
   const sharedRollbacks = new Set<Definition>()
   const rollbackErrors: unknown[] = []
+  const pendingReports = new Set<Promise<void>>()
   const container: Container = { resolve }
   let disposal: Promise<void> | undefined
   let invokingCleanup = false
+  let reportingError = false
 
   function assertOpen() {
     if (disposal) throw new Error('The service container is disposing or disposed.')
     if (invokingCleanup) throw new Error('Cannot initialize services during container cleanup.')
+    if (reportingError) throw new Error('Cannot resolve services during rollback error reporting.')
   }
 
   function assertNoCycle(definition: Definition, label: string) {
@@ -120,8 +134,39 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     return completed
   }
 
-  function rollback(instance: Instance, isShared: boolean) {
-    const cleanup = disposeInstances(disposalOrder([instance], false), invokeCleanup, rollbackErrors)
+  function reportRollbackError(error: unknown, serviceId: string, initializationError: unknown) {
+    const report = options?.reportRollbackError
+    if (!report) {
+      rollbackErrors.push(error)
+      return
+    }
+
+    const retain = (reportError: unknown) => {
+      rollbackErrors.push(new AggregateError([error, reportError], `Rollback error reporting failed for service "${serviceId}".`))
+    }
+    const previous = active
+    active = undefined
+    reportingError = true
+    try {
+      const result = report({ serviceId, initializationError, error })
+      if (result) {
+        const pending = Promise.resolve(result).catch(retain).finally(() => pendingReports.delete(pending))
+        pendingReports.add(pending)
+      }
+    }
+    catch (reportError) {
+      retain(reportError)
+    }
+    finally {
+      reportingError = false
+      active = previous
+    }
+  }
+
+  function rollback(instance: Instance, isShared: boolean, initializationError: unknown) {
+    const cleanup = disposeInstances(disposalOrder([instance], false), invokeCleanup, (error, serviceId) => {
+      reportRollbackError(error, serviceId, initializationError)
+    })
     const pending = cleanup && trackRollback(instance, cleanup)
     const descendants = instance.descendantRollbacks
     if (isShared && (pending || descendants?.size)) {
@@ -165,7 +210,7 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
       assertOpen()
     }
     catch (error) {
-      rollback(instance, isShared)
+      rollback(instance, isShared, error)
       throw error
     }
     finally {
@@ -204,6 +249,9 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     if (active && !active.executing) {
       throw new Error('Cannot resolve services while validating a factory result.')
     }
+    if (!isShared && options?.requireOwnerForCreate && !active) {
+      throw new Error('Independent Nitro services require an active service factory owner. Create the service inside defineService().')
+    }
     const definition = definitions.get(key)
     if (!definition) throw new Error(`Unknown service "${key}".`)
     return resolve(definition, isShared, args, active?.instance)
@@ -213,6 +261,9 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
     if (invokingCleanup) {
       throw new Error('A service cleanup cannot dispose its own container.')
     }
+    if (reportingError) {
+      throw new Error('Cannot dispose the service container during rollback error reporting.')
+    }
     disposal ??= Promise.resolve().then(async () => {
       await Promise.all(rollbacks)
       const ordered = disposalOrder(roots, true)
@@ -221,9 +272,12 @@ export function createServiceContainer<const R extends Registry>(registry: R) {
       definitions.clear()
       labels.clear()
       roots.clear()
-      const errors = rollbackErrors.splice(0)
-      await disposeInstances(ordered, invokeCleanup, errors)
-      if (errors.length) throw new AggregateError(errors, 'Service cleanup failed.')
+      const errors: unknown[] = []
+      await disposeInstances(ordered, invokeCleanup, (error) => { errors.push(error) })
+      await Promise.all(pendingReports)
+      if (rollbackErrors.length || errors.length) {
+        throw new AggregateError([...rollbackErrors.splice(0), ...errors], 'Service cleanup failed.')
+      }
     })
     return disposal
   }

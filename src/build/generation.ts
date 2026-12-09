@@ -70,15 +70,62 @@ export function generateAppTypes(): string {
 `
 }
 
-export function generateNitroTypes(): string {
-  return `declare module '#up-nuxt/services/nitro' {
-  export const registry: typeof import('../services/nitro').registry
-  export const bindAccessors: typeof import('../services/nitro').bindAccessors
-  export const accessorImports: typeof import('../services/nitro').accessorImports
-  export type Registry = import('../services/nitro').Registry
-  export type ServiceId = import('../services/nitro').ServiceId
-  export type Container = import('../services/nitro').Container
-  export type AccessorBinding = import('../services/nitro').AccessorBinding
+export const nitroRegistryId = '#up-nuxt/services/nitro-registry'
+export const nitroAccessorsId = '#up-nuxt/services/nitro'
+
+export function nitroAccessorNames(services: readonly DiscoveredService[]) {
+  return [
+    'defineService', 'onServiceDispose', 'useService', 'createService',
+    ...services.flatMap(service => [service.useName, service.createName]),
+  ]
 }
-`
+
+export function generateNitroAccessors(services: readonly DiscoveredService[], runtime: string, adapter: string): string {
+  return [
+    'import { useNitroApp } from "nitropack/runtime"',
+    `import { useNitroService, createNitroService } from ${importSpecifier(adapter)}`,
+    `export { defineService, onServiceDispose } from ${importSpecifier(runtime)}`,
+    'function getApp() { return useNitroApp() }',
+    'export function useService(id) { return useNitroService(getApp, id) }',
+    'export function createService(id, ...args) { return createNitroService(getApp, id, args) }',
+    ...services.flatMap(({ id, useName, createName }) => [
+      `export function ${useName}() { return useService(${JSON.stringify(id)}) }`,
+      `export function ${createName}(...args) { return createService(${JSON.stringify(id)}, ...args) }`,
+    ]),
+    '',
+  ].join('\n')
+}
+
+export function generateNitroPlugin(adapter: string): string {
+  return [
+    `import { registry } from "${nitroRegistryId}"`,
+    `import { installNitroServices } from ${importSpecifier(adapter)}`,
+    'export default app => installNitroServices(app, registry)',
+    '',
+  ].join('\n')
+}
+
+export function generateNitroTypes(services: readonly DiscoveredService[], runtime: string, definitions: string): string {
+  const definitionTypes = `import(${importSpecifier(definitions)})`
+  return [
+    `declare module '${nitroAccessorsId}' {`,
+    `  export const defineService: typeof import(${importSpecifier(runtime)}).defineService`,
+    `  export const onServiceDispose: typeof import(${importSpecifier(runtime)}).onServiceDispose`,
+    `  type Args<D> = ${definitionTypes}.ServiceArgs<D>`,
+    `  type Result<D> = ${definitionTypes}.Resolution<D>`,
+    `  type Shared<D> = [D] extends [${definitionTypes}.SharedDefinition] ? true : false`,
+    '  interface Registry {',
+    ...services.map(({ id, file }) => `    ${JSON.stringify(id)}: typeof import(${importSpecifier(file)}).default`),
+    '  }',
+    '  type Key = keyof Registry',
+    '  type CreateRequest<K extends Key> = K extends Key ? [id: K, ...args: Args<Registry[K]>] : never',
+    '  export function useService<K extends Key>(id: K, ...args: Shared<NoInfer<Registry[K]>> extends true ? [] : [unavailable: never]): Result<Registry[K]>',
+    '  export function createService<K extends Key>(...request: [id: K, ...args: Args<Registry[K]>] & NoInfer<CreateRequest<K>>): Result<Registry[K]>',
+    ...services.flatMap(({ id, useName, createName }) => [
+      `  export const ${useName}: Shared<Registry[${JSON.stringify(id)}]> extends true ? () => Result<Registry[${JSON.stringify(id)}]> : never`,
+      `  export const ${createName}: (...args: Args<Registry[${JSON.stringify(id)}]>) => Result<Registry[${JSON.stringify(id)}]>`,
+    ]),
+    '}',
+    '',
+  ].join('\n')
 }

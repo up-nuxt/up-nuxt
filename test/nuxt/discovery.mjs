@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { verifyExplicitRuntime, verifyNitroDevRestart, verifyNitroRuntime } from './runtime.mjs'
 
 const project = fileURLToPath(new URL('../..', import.meta.url))
 const fixture = join(project, 'test/fixtures/discovery')
@@ -12,11 +14,11 @@ const modules = join(consumer, 'node_modules')
 const installedPackage = join(modules, '@up-nuxt/services')
 const nuxt = join(project, 'node_modules/nuxt/bin/nuxt.mjs')
 
-function run(command, { mode = '', failure } = {}) {
+function run(command, { mode = '', failure, env } = {}) {
   const output = spawnSync(process.execPath, [nuxt, command, consumer], {
     cwd: consumer,
     encoding: 'utf8',
-    env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1', SERVICES_FIXTURE_MODE: mode },
+    env: { ...process.env, ...env, NUXT_TELEMETRY_DISABLED: '1', SERVICES_FIXTURE_MODE: mode },
     timeout: 60_000,
   })
   if (output.error) throw output.error
@@ -61,6 +63,11 @@ try {
   for (const name of ['@nuxt', 'nuxt', 'vue', 'vue-tsc', 'typescript']) {
     await symlink(join(project, 'node_modules', name), join(modules, name), 'junction')
   }
+  const requireNuxt = createRequire(join(await realpath(join(project, 'node_modules/nuxt')), 'package.json'))
+  const requireNitro = createRequire(requireNuxt.resolve('@nuxt/nitro-server/package.json'))
+  for (const name of ['h3', 'nitropack']) {
+    await symlink(dirname(requireNitro.resolve(`${name}/package.json`)), join(modules, name), 'junction')
+  }
   run('prepare')
   const generated = join(consumer, '.nuxt/services')
   const browserSource = await readFile(join(generated, 'browser.ts'), 'utf8')
@@ -76,13 +83,16 @@ try {
   assert.doesNotMatch(nitroSource, /ui\/services|layer-app\/services/)
 
   async function checkImports(disabled = false) {
-    for (const file of ['types/imports.d.ts', 'types/nitro-imports.d.ts']) {
-      const imports = await readFile(join(consumer, '.nuxt', file), 'utf8')
+    const app = await readFile(join(consumer, '.nuxt/types/imports.d.ts'), 'utf8')
+    const nitro = await readFile(join(consumer, '.nuxt/types/nitro-imports.d.ts'), 'utf8')
+    for (const imports of [app, nitro]) {
       if (disabled) assert.doesNotMatch(imports, /\bdefineService\b/)
       else assert.match(imports, /\bdefineService\b/)
-      assert.doesNotMatch(imports, /defineLazyService/)
-      assert.doesNotMatch(imports, /useDatabaseService|createAudioPlaybackService|useCounterService/)
+      assert.doesNotMatch(imports, /defineLazyService|createAudioPlaybackService/)
     }
+    assert.doesNotMatch(app, /useDatabaseService|useCounterService|\bcreateService\b/)
+    if (disabled) assert.doesNotMatch(nitro, /useDatabaseService|useCounterService|\bcreateService\b/)
+    else assert.match(nitro, /useDatabaseService/)
   }
 
   await checkImports()
@@ -120,6 +130,25 @@ try {
   assert.match(serverText, /NITRO_ONLY_SENTINEL/)
   assert.match(clientText, /FINGERPRINT_SERVICE_SENTINEL/)
   console.log('Production browser, SSR and Nitro bundle isolation passed.')
+  await verifyNitroRuntime(consumer)
+  await verifyNitroDevRestart(consumer, nuxt)
+  const prerenderLog = join(consumer, '.services-prerender.log')
+  run('build', { mode: 'prerender', env: { SERVICES_FIXTURE_LOG: prerenderLog } })
+  const prerendered = JSON.parse(await readFile(join(consumer, '.output/public/api/service-state'), 'utf8'))
+  assert.equal(prerendered.count, 1)
+  const prerenderEvents = await readFile(prerenderLog, 'utf8')
+  assert.match(prerenderEvents, /SERVICE_FIXTURE:database:initialized[\s\S]*SERVICE_FIXTURE:database:cleanup/)
+  assert.equal(prerenderEvents.match(/SERVICE_FIXTURE:database:cleanup/g)?.length, 1)
+  console.log('Nitro prerender resolves services and closes its container.')
+
+  for (const suffix of ['', '.server']) {
+    await temporaryFixtureFile(`ui/plugins/nitro-access${suffix}.ts`, [
+      "import { useDatabaseService } from '#up-nuxt/services/nitro'",
+      'export default defineNuxtPlugin(() => { useDatabaseService() })',
+    ].join('\n'), () => {
+      run('build', { failure: /(?:resolv(?:e|ing)|missing)[^\n]*#up-nuxt\/services\/nitro/i })
+    })
+  }
 
   await temporaryFixtureFile('ui/composables/conflict.ts', 'export function useDatabaseService() {}', () => {
     run('prepare', { failure: /Nuxt App auto-import "useDatabaseService"/ })
@@ -131,6 +160,7 @@ try {
     run('prepare', { failure: /Nitro auto-import "useDatabaseService"/ })
   })
   run('prepare', { mode: 'third-party', failure: /Nuxt App auto-import "useDatabaseService"/ })
+  run('prepare', { mode: 'nitro-priority-collision', failure: /Nitro auto-import "useDatabaseService" from "fixture-third-party"/ })
   await temporaryFixtureFile('layers/catalog/layer-app/services/database.ts', 'throw new Error("never evaluate")', () => {
     run('prepare', { failure: /Duplicate Nuxt App service ID "database"/ })
   })
@@ -162,6 +192,9 @@ try {
   run('prepare', { mode: 'disabled' })
   await checkImports(true)
   console.log('Auto-import collisions, invalid definitions, circular type diagnostics and disabled auto-imports passed.')
+  run('typecheck', { mode: 'disabled-runtime' })
+  run('build', { mode: 'disabled-runtime' })
+  await verifyExplicitRuntime(consumer)
 }
 finally {
   await rm(consumer, { recursive: true, force: true })
