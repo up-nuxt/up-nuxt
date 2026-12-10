@@ -2,9 +2,11 @@ import type { NuxtModule } from '@nuxt/schema'
 import {
   addImports,
   addNitroPlugin,
+  addPluginTemplate,
   addServerTemplate,
   addTemplate,
   addTypeTemplate,
+  addVitePlugin,
   createIsIgnored,
   createResolver,
   defineNuxtModule,
@@ -15,12 +17,15 @@ import { join } from 'node:path'
 import type { DiscoveredService, ImportEntry } from './build/discovery.js'
 import { checkImportCollisions, discoverServices, serviceRegistries } from './build/discovery.js'
 import {
+  accessorNames,
+  appAccessorsId,
+  generateAccessors,
+  generateAccessorTypes,
+  generateAppPlugin,
   generateAppTypes,
-  generateNitroAccessors,
   generateNitroPlugin,
-  generateNitroTypes,
+  importSpecifier,
   generateRegistry,
-  nitroAccessorNames,
   nitroAccessorsId,
   nitroRegistryId,
 } from './build/generation.js'
@@ -63,6 +68,45 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
     }
 
     const source = resolve('./runtime/index.js')
+    const appServices = services.filter(service => service.environment !== 'nitro')
+    const appAdapter = resolve('./runtime/app/adapter.js')
+    const response = resolve('./runtime/app/response.js')
+    const appAccessors = addTemplate({
+      filename: 'services/app-accessors.mjs',
+      write: true,
+      getContents: () => generateAccessors(appServices, source, appAdapter, 'App'),
+    })
+    addTemplate({
+      filename: 'services/app-accessors.d.mts',
+      write: true,
+      getContents: () => `export * from '${appAccessorsId}'\n`,
+    })
+    const appEntries = [appAccessorsId, `${appAccessorsId}/client`, `${appAccessorsId}/server`]
+    addVitePlugin({
+      name: '@up-nuxt/services:app-accessors',
+      enforce: 'pre',
+      resolveId(id) {
+        if (appEntries.includes(id)) return appAccessors.dst
+      },
+    })
+    for (const mode of ['client', 'server'] as const) {
+      addPluginTemplate({
+        filename: `services/app-plugin.${mode}.mjs`,
+        mode,
+        order: -50,
+        write: true,
+        getContents: () => generateAppPlugin(appAdapter, mode, response),
+      })
+    }
+    const ssrClosePlugin = resolve(nuxt.options.buildDir, 'services/ssr-close.mjs')
+    addServerTemplate({
+      filename: ssrClosePlugin,
+      getContents: () => [
+        `import { closeSsrApps } from ${importSpecifier(response)}`,
+        'export default app => { app.hooks.hook("afterResponse", closeSsrApps) }',
+      ].join('\n'),
+    })
+    addNitroPlugin({ nitro2: ssrClosePlugin })
     const adapter = resolve('./runtime/nitro/adapter.js')
     // Nitro dev externalizes physical files in buildDir. The plugin belongs in Nitro's VFS.
     const plugin = resolve(nuxt.options.buildDir, 'services/nitro-plugin.mjs')
@@ -78,36 +122,43 @@ const module: NuxtModule<Options> = defineNuxtModule<Options>({
     })
     addServerTemplate({
       filename: nitroAccessorsId,
-      getContents: () => generateNitroAccessors(registries.nitro, source, adapter),
+      getContents: () => generateAccessors(registries.nitro, source, adapter, 'Nitro'),
     })
     addTypeTemplate({
       filename: 'types/services-app.d.ts',
       write: true,
-      getContents: generateAppTypes,
+      getContents: () => [
+        generateAppTypes(),
+        generateAccessorTypes(appAccessorsId, appServices, source, types.definitions, appServices.filter(service => service.environment === 'app')),
+        generateAccessorTypes(`${appAccessorsId}/client`, registries.browser, source, types.definitions),
+        generateAccessorTypes(`${appAccessorsId}/server`, registries.ssr, source, types.definitions),
+      ].join('\n'),
     }, { nuxt: true })
     addTypeTemplate({
       filename: 'types/services-nitro.d.ts',
       write: true,
-      getContents: () => generateNitroTypes(registries.nitro, source, types.definitions),
+      getContents: () => generateAccessorTypes(nitroAccessorsId, registries.nitro, source, types.definitions),
     // Nuxt's App type checker follows typed route declarations into server source.
     // Only the explicit module's types are referenced there; runtime resolution stays in Nitro.
     }, { nitro: true, nuxt: true })
 
-    const definition = { name: 'defineService', from: source }
-
     if (nuxt.options.imports.autoImport !== false) {
-      const reserved = reservedNames(services.filter(service => service.environment !== 'nitro'), source)
-      nuxt.hook('imports:extend', imports => checkImportCollisions(reserved, imports, 'Nuxt App'))
+      const reserved = reservedNames(appServices, appAccessors.dst)
+      const names = accessorNames(appServices)
+      for (const name of names) if (!reserved.has(name)) reserved.set(name, appAccessors.dst)
+      nuxt.hook('imports:extend', imports => checkImportCollisions(reserved, imports, 'Nuxt App', appAccessors.dst))
       nuxt.hook('imports:context', async (context) => {
-        checkImportCollisions(reserved, await context.getImports(), 'Nuxt App')
-        // Also check the final merged imports, including modules registered after this one.
-        nuxt.hook('app:templatesGenerated', async () => checkImportCollisions(reserved, await context.getImports(), 'Nuxt App'))
+        nuxt.hook('app:templatesGenerated', async () => {
+          const resolved = await context.getImports()
+          const { staticImports, dynamicImports } = context.getInternalContext()
+          checkImportCollisions(reserved, [...staticImports, ...dynamicImports, ...resolved], 'Nuxt App', appAccessors.dst)
+        })
       })
-      addImports(definition)
+      addImports(names.map(name => ({ name, from: appAccessors.dst })))
     }
 
     const reserved = reservedNames(registries.nitro, nitroAccessorsId)
-    const names = nitroAccessorNames(registries.nitro)
+    const names = accessorNames(registries.nitro)
     for (const name of names) {
       if (!reserved.has(name)) reserved.set(name, nitroAccessorsId)
     }

@@ -1,5 +1,12 @@
+import type { NitroConfig } from 'nitropack/types'
+
 const mode = process.env.SERVICES_FIXTURE_MODE
 const explicitOnly = mode === 'disabled-runtime'
+const prerender = {
+  prerender: { routes: ['/api/service-state', '/other'] },
+  // Keep the separately built Nuxt renderer and its virtual imports inside prerender's bundle.
+  externals: { inline: [id => id.includes('/node_modules/.cache/nuxt/') && id.includes('/dist/server/')] },
+} satisfies NitroConfig
 
 export default defineNuxtConfig({
   srcDir: explicitOnly ? 'explicit-ui' : 'ui',
@@ -27,5 +34,5 @@ export default defineNuxtConfig({
     },
   ],
   ...(mode === 'disabled' || explicitOnly ? { imports: { autoImport: false }, nitro: { imports: false } } : {}),
-  ...(mode === 'prerender' ? { nitro: { prerender: { routes: ['/api/service-state'] } } } : {}),
+  ...(mode === 'prerender' ? { nitro: prerender } : {}),
 })

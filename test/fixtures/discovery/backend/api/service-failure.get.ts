@@ -1,3 +1,4 @@
+import { useDatabaseService } from '#up-nuxt/services/nitro'
 import { initializationError, initialized, lifecycle, reportResults } from '../utils/fixture-state'
 
 export default defineEventHandler(() => {

@@ -2,20 +2,65 @@
 
 A Composition API for application services in Nuxt. Services are ordinary TypeScript factories that compose other services and declare how to release their resources. The core is functional, framework-independent, and initialized on demand.
 
-**0.1.0 Nitro runtime.** Add `@up-nuxt/services` to your Nuxt `modules`. Nitro discovers `server/services/` in your project and its Nuxt layers and provides typed service accessors. Nuxt App discovery and type generation are available. The runtime adapter for Vue in the browser and in Nuxt SSR is planned for Milestone 4.
+**0.1.0.** Add `@up-nuxt/services` to your Nuxt `modules`. Put Vue application services in `app/services/` and Nitro server services in `server/services/`. The project and its Nuxt layers can each contribute services. The module installs the runtime plugins and generates typed accessors.
 
-The module supports Nuxt 4.7.1 with the Nitro 2 integration. The integration tests use Nitro 2.14.0, H3 1.15.11 and Node.js 24.22.2. They exercise the `node-server` production preset, Nuxt development and Nitro prerender. Nitro 3, standalone Nitro and other deployment presets are outside the verified setup.
+The module targets Nuxt 4.7.1 with Vite, Vue 3.5.47 and the Nitro 2 integration. The Node integration tests use Nitro 2.14.0, H3 1.15.11 and Node.js 24.22.2. Nitro 3, standalone Nitro and other deployment presets are outside this setup.
 
 ## API
 
-Nitro provides these four functions as auto-imports. You can also import the same functions and named accessors from `#up-nuxt/services/nitro`, including when Nitro auto-imports are disabled.
+Nuxt App and Nitro each provide these four functions and generated named accessors. Explicit imports work with auto-imports disabled. Use `#up-nuxt/services/app` for Vue code and `#up-nuxt/services/nitro` for Nitro code.
 
 | Function | Contract |
 | --- | --- |
 | `defineService(factory)` | Defines a service with a synchronous factory. TypeScript infers the full argument tuple and returned value. |
-| `useService('service-id')` | Resolves a shared service inside a Nitro handler, utility, middleware, plugin callback or service factory. The target factory must be callable without arguments. |
-| `createService('service-id', ...args)` | Constructs an independent child owned by the active synchronous service factory. |
+| `useService('service-id')` | Resolves a shared service in the current Nuxt App or Nitro runtime. The target factory must be callable without arguments. |
+| `createService('service-id', ...args)` | Constructs an independent instance. An active factory owns its children. Nuxt App also accepts an active Vue Effect Scope as the owner. |
 | `onServiceDispose(callback)` | Registers synchronous or asynchronous cleanup for the current service. |
+
+### Nuxt App
+
+```ts
+// app/services/counter.ts
+export default defineService(() => {
+  const count = ref(0)
+  return { count: readonly(count), increment: () => ++count.value }
+})
+
+// app/services/score.ts
+export default defineService((initial: number) => {
+  const shared = useCounterService()
+  const count = ref(initial)
+  return {
+    count: readonly(count),
+    increment() {
+      count.value++
+      shared.increment()
+    },
+  }
+})
+```
+
+```vue
+<script setup lang="ts">
+const shared = useCounterService()
+const first = createScoreService(10)
+const second = createService('score', 20)
+</script>
+
+<template>
+  <button type="button" @click="first.increment()">{{ first.count.value }}</button>
+  <button type="button" @click="second.increment()">{{ second.count.value }}</button>
+  <p>Shared count {{ shared.count.value }}</p>
+</template>
+```
+
+In this example, the component owns both scores. The shared counter survives component unmount and route navigation. A mounted component or a manually managed active `effectScope()` can own independent instances. A factory that creates another service takes ownership of that instance, even when a component triggered initialization.
+
+Resolve shared services in component setup, composables with Nuxt context, plugins, route middleware, or `nuxtApp.runWithContext()`. A plugin that needs explicit ordering can declare `dependsOn: ['up-nuxt/services:app']`. An early lookup before startup gets a diagnostic. Obtain a service in setup before using it from a later callback. Independent creation needs an active owner at the moment of the call, including after any async boundary.
+
+Factories can use Vue reactivity APIs, watchers and `onScopeDispose()` under a detached service scope. App-level Nuxt composables such as `useRuntimeConfig()` and `useState()` can run in the current Nuxt App context. Component lifecycle hooks, component-local injection and transient component state are outside the supported factory contract. A detached Vue scope still runs on the caller's synchronous component stack. Use arguments to pass component data into a service.
+
+### Nitro
 
 ```ts
 // server/services/counter.ts
@@ -62,7 +107,7 @@ export default defineService(() => {
 
 Resolve `useProcessingService()` inside a handler and pass per-request data to `run`. A shared factory should capture application-wide configuration only. Pass authentication, tenant, locale, headers or an H3 event to the method that needs them.
 
-The framework-independent entry `@up-nuxt/services/runtime` also provides four functions. Its `useService(definition)` and `createService(definition, ...args)` compose service definitions inside a synchronous factory. Use the generated Nitro entry when resolving by ID or from a handler.
+The framework-independent entry `@up-nuxt/services/runtime` also provides four functions. Its `useService(definition)` and `createService(definition, ...args)` compose service definitions inside a synchronous factory. Use the generated runtime entry for keyed resolution.
 
 ## Service files and generated accessors
 
@@ -82,7 +127,7 @@ export default defineService((path: string, volume = 1, ...tags: string[]) => ({
 }))
 ```
 
-This App declaration generates the following browser accessor type for the future App adapter.
+This declaration generates the following browser accessor type.
 
 ```ts
 createAudioPlaybackService(path: string, volume?: number, ...tags: string[]): {
@@ -92,7 +137,7 @@ createAudioPlaybackService(path: string, volume?: number, ...tags: string[]): {
 }
 ```
 
-Its shared accessor is typed as `never` because `path` is required. The same restriction applies to keyed shared resolution. Generated accessors have synchronous result types. Nuxt auto-imports `defineService` in the enabled App and Nitro environments.
+Its shared accessor is typed as `never` because `path` is required. The same restriction applies to keyed shared resolution. Named App accessors resolve against the active App registry and report unavailable services at runtime. The generic `#up-nuxt/services/app` entry accepts universal IDs. Use `#up-nuxt/services/app/client` or `#up-nuxt/services/app/server` for generic IDs specific to the browser or Nuxt SSR.
 
 ### Discovery and names
 
@@ -105,9 +150,9 @@ Its shared accessor is typed as `never` because `path` is required. The same res
 
 ### Generated artifacts and integration
 
-The internal artifacts under `buildDir/services/` describe separate registries for the browser, Nuxt SSR and Nitro. Only Nitro starts a runtime container. Its automatically installed startup plugin binds the registry to the actual Nitro App and runs before configured and scanned server plugins, including layer plugins. Resolve services in plugin callbacks or handlers. Module-scope resolution and access from a plugin forced to run earlier produce a startup diagnostic.
+Each browser or SSR Nuxt App owns its own container. Nitro owns a separate container. The internal artifacts under `buildDir/services/` describe separate registries for the browser, Nuxt SSR and Nitro. The Nitro startup plugin runs before configured and scanned server plugins, including layer plugins. Use plugin callbacks for service access.
 
-Generated names are checked against known Nuxt App imports, including composables, utilities, presets and module registrations, and against configured and resolved Nitro imports, including server utilities. When auto-imports are disabled, import explicitly from the Nitro entry in server code. Nuxt includes Nitro ambient types in its App checker to infer typed routes. Vue code has no access to the Nitro runtime entry or its auto-imports, including during SSR.
+Generated names are checked against Nuxt App and Nitro imports, including lower-priority registrations. App and Nitro can have identical service IDs with different result types. Nuxt's App type checker follows typed routes into Nitro source while also loading both sets of ambient declarations. For Nitro code pulled into that project, import overlapping names and generic accessors explicitly from `#up-nuxt/services/nitro` so TypeScript uses the intended registry. The explicit App entry likewise always uses App declarations.
 
 A service definition whose inferred result depends on generated accessor types can create a TypeScript inference cycle. Give the exported definition an explicit type, for example `ReturnType<typeof defineService<() => MyService>>`, or use an independently typed dependency. A factory return annotation alone can be insufficient.
 
@@ -117,7 +162,12 @@ A service definition whose inferred result depends on generated accessor types c
 - Every successful independent creation has its own lifecycle record, even when two factories return the same object, function, or primitive. A service factory owns its independent children. Calling a Nitro `create…Service` accessor or `createService` from a handler or another context without an active factory throws. Request ownership is deferred.
 - Cleanup runs for every consumer before its shared dependencies and owned children. A shared dependency lives until the whole container shuts down. Each service runs its callbacks in reverse registration order. Unrelated branches can drain in either order. The core rejects circular initialization on the synchronous factory stack. An independent instance can use an already-initialized shared instance of the same definition.
 
-Vue Effect Scope ownership and the Nuxt SSR App lifecycle belong to the future App adapter.
+### App lifecycle
+
+- Every App service gets a detached Vue Effect Scope. When an owner ends, the adapter stops service effects immediately. Vue runs native scope callbacks during that stop. Service resource callbacks registered with `onServiceDispose()` then run in reverse registration order per service, with consumers before independently owned children. A shorter-lived owner's cleanup leaves shared dependencies available. Application shutdown waits for outstanding individual resource cleanup before draining shared resources.
+- A Vue unmount hook starts application cleanup. Vue does not await asynchronous callbacks from application unmount or scope stop. Browser refresh, tab closure and process termination can interrupt asynchronous cleanup.
+- Each SSR render App binds to the request lifecycle. Nitro's `afterResponse` awaits cleanup, including async service callbacks. The Node response finish and close events cover early responses, error paths and disconnects that bypass the normal hook. Cleanup starts only once. Render and before-response hooks can still use the App services while a response is being produced. After a response closes, late resolutions fail. Hosting that terminates the runtime or skips its response lifecycle can interrupt cleanup.
+- Browser hydration starts separate service instances. Use Nuxt's `useState()` for serializable state that should cross hydration. Service results, resources and scopes stay in their originating runtime.
 
 ## Errors, rollback, and shutdown
 
@@ -126,6 +176,10 @@ Vue Effect Scope ownership and the Nuxt SSR App lifecycle belong to the future A
 - Cleanup must never return or await shutdown of the same container, directly or indirectly. The core detects reentry during synchronous callback execution and thenable inspection. After a callback suspends, its shutdown call is indistinguishable from an external concurrent call and returns the same in-progress promise. Awaiting that promise from cleanup deadlocks. The rule also applies to cross-container cleanup that would form a shutdown cycle.
 
 Nitro reports rollback cleanup failures as they occur through its `error` hook with the `up-nuxt/services` and `rollback` tags. The diagnostic includes the service ID. Raw initialization errors, cleanup errors and service values stay out of these diagnostics. A missing or failing hook falls back to one sanitized message on stderr. Successfully reported failures are released and omitted from shutdown aggregation. If both delivery paths fail, the core retains the failure for shutdown. Framework-independent containers without a reporter keep their previous behavior and surface rollback cleanup failures in the shutdown aggregate.
+
+App rollback and scope-disposal failures report a sanitized message with the service ID through `console.error`, with `console.warn` as a fallback if the first sink throws. Service resource cleanup and other service scopes still run when a native Vue scope callback throws. Within that Vue scope, a thrown native callback can abort Vue's remaining callbacks or nested scopes. Keep Vue's native scope callbacks synchronous and register asynchronous resource cleanup with `onServiceDispose()`.
+
+The Node fixture covers successful SSR, render and plugin errors, separate error-page rendering, redirects and client disconnect. The prerender fixture inlines Nuxt's separately built renderer because the pinned Nuxt/Nitro pair can otherwise externalize it and fail to resolve `#internal/nuxt/paths`, including in bare Nuxt. Streaming SSR, island rendering and other deployment presets have not been verified by this fixture.
 
 Nitro owns shutdown. Its `close` hook blocks new resolution and awaits asynchronous cleanup, including pending rollback. A Node production server invokes this hook during graceful SIGTERM shutdown. Forced termination or a host that skips or cuts short the hook can interrupt cleanup.
 
@@ -155,4 +209,4 @@ pnpm build:playground
 pnpm dev
 ```
 
-The playground demonstrates shared state with `GET /api/counter` and `POST /api/counter`, and owned processors with `GET /api/processing`. Restart the development server after structural changes to the service registry. Live replacement of initialized service instances and request scopes are deferred. The core has no dependency on the other `@up-nuxt` modules.
+The playground demonstrates shared App state across routes, two component-owned scores, a browser-only countdown, the Nitro counter at `/api/counter` and owned processors at `/api/processing`. The integration suite looks for a system Chromium installation or uses `SERVICES_BROWSER` if supplied. Restart the development server after structural changes to the registry. Live replacement of initialized service instances and Nitro request scopes are deferred. The core has no dependency on the other `@up-nuxt` modules.

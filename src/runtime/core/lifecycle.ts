@@ -9,6 +9,8 @@ export interface Instance {
   readonly children: Instance[]
   readonly dependencies: Set<Instance>
   readonly owner?: Instance
+  stop?: () => void
+  detachOwner?: () => void
   descendantRollbacks?: Set<Promise<void>>
 }
 

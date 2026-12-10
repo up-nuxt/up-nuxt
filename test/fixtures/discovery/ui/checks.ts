@@ -2,6 +2,8 @@ import type { BrowserAccessors, SsrAccessors } from '#up-nuxt/services/app-types
 import type { Container as BrowserContainer } from '#build/services/browser'
 import type { Container as SsrContainer } from '#build/services/ssr'
 import type * as AppImports from '#build/imports'
+import { useService, useDatabaseService } from '#up-nuxt/services/app'
+import { useService as useClientService } from '#up-nuxt/services/app/client'
 
 export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, browserContainer: BrowserContainer, ssrContainer: SsrContainer) {
   const database: 'APP_UNIVERSAL_SENTINEL' = browser.useDatabaseService().label
@@ -34,6 +36,15 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   // @ts-expect-error Every possible factory must accept zero arguments for shared access.
   browser.useConditionalService()
   // @ts-expect-error Nitro accessors are absent from the actual Nuxt App imports module.
-  type _NitroAccessor = typeof AppImports.useDatabaseService
+  type _NitroAccessor = typeof AppImports.useAliasService
+  const operational: 'APP_UNIVERSAL_SENTINEL' = useService('database').label
+  const named: 'APP_UNIVERSAL_SENTINEL' = useDatabaseService().label
+  // @ts-expect-error Nitro-only ID is excluded.
+  useService('alias')
+  // @ts-expect-error Environment-specific IDs require the corresponding App entry.
+  useService('request-info')
+  // @ts-expect-error SSR-only ID is excluded from the strict client entry.
+  useClientService('request-info')
+  void [operational, named]
   return { database, fingerprint, fingerprintResult, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition }
 }

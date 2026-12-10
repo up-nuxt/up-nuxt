@@ -1,3 +1,3 @@
 <template>
-  <div>Discovery fixture</div>
+  <NuxtPage />
 </template>

@@ -34,8 +34,12 @@ interface RollbackFailure {
 
 interface ContainerOptions {
   readonly requireOwnerForCreate?: boolean
+  readonly runInScope?: (factory: () => unknown, setStop: (stop: () => void) => void) => unknown
   readonly reportRollbackError?: (failure: RollbackFailure) => void | PromiseLike<void>
+  readonly reportDisposalError?: (failure: { serviceId: string, error: unknown }) => void
 }
+
+type OwnInstance = (dispose: () => void) => void
 
 // Only the synchronous factory call stack is ambient. Containers and cached values are explicit.
 let active: Frame | undefined
@@ -81,6 +85,8 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
   const sharedRollbacks = new Set<Definition>()
   const rollbackErrors: unknown[] = []
   const pendingReports = new Set<Promise<void>>()
+  const individualDisposals = new Set<Promise<void>>()
+  const disposalErrors: unknown[] = []
   const container: Container = { resolve }
   let disposal: Promise<void> | undefined
   let invokingCleanup = false
@@ -106,6 +112,7 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
 
   function invokeCleanup(callback: Cleanup) {
     const previous = active
+    const wasCleaning = invokingCleanup
     active = undefined
     invokingCleanup = true
     try {
@@ -114,7 +121,39 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       if (result) return Promise.resolve(result)
     }
     finally {
-      invokingCleanup = false
+      invokingCleanup = wasCleaning
+      active = previous
+    }
+  }
+
+  function stopInstances(instances: Instance[], onError: (error: unknown, serviceId: string) => void) {
+    for (const instance of instances) {
+      instance.detachOwner?.()
+      const stop = instance.stop
+      instance.stop = undefined
+      if (!stop) continue
+      try {
+        invokeCleanup(stop)
+      }
+      catch (error) {
+        onError(error, instance.label)
+      }
+    }
+  }
+
+  function reportDisposalError(error: unknown, serviceId: string) {
+    const previous = active
+    active = undefined
+    reportingError = true
+    try {
+      if (options?.reportDisposalError) options.reportDisposalError({ error, serviceId })
+      else disposalErrors.push(error)
+    }
+    catch (reportError) {
+      disposalErrors.push(new AggregateError([error, reportError], `Disposal error reporting failed for service "${serviceId}".`))
+    }
+    finally {
+      reportingError = false
       active = previous
     }
   }
@@ -164,9 +203,12 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
   }
 
   function rollback(instance: Instance, isShared: boolean, initializationError: unknown) {
-    const cleanup = disposeInstances(disposalOrder([instance], false), invokeCleanup, (error, serviceId) => {
+    const ordered = disposalOrder([instance], false)
+    const onError = (error: unknown, serviceId: string) => {
       reportRollbackError(error, serviceId, initializationError)
-    })
+    }
+    stopInstances(ordered, onError)
+    const cleanup = disposeInstances(ordered, invokeCleanup, onError)
     const pending = cleanup && trackRollback(instance, cleanup)
     const descendants = instance.descendantRollbacks
     if (isShared && (pending || descendants?.size)) {
@@ -193,7 +235,8 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     let value: unknown
     try {
       try {
-        value = runFactory(definition, args)
+        const run = () => runFactory(definition, args)
+        value = options?.runInScope ? options.runInScope(run, stop => { instance.stop = stop }) : run()
       }
       finally {
         // Inspection of application values is outside the actual factory invocation.
@@ -241,7 +284,7 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     return result.value
   }
 
-  function resolveKey(key: string, isShared: boolean, args: unknown[]) {
+  function resolveKey(key: string, isShared: boolean, args: unknown[], own?: OwnInstance) {
     assertOpen()
     if (active && active.container !== container) {
       throw new Error('Cannot resolve services from another container during initialization.')
@@ -253,8 +296,33 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       throw new Error('Independent Nitro services require an active service factory owner. Create the service inside defineService().')
     }
     const definition = definitions.get(key)
-    if (!definition) throw new Error(`Unknown service "${key}".`)
+    if (!definition) throw new Error(`Unknown service "${key}" in the current runtime.`)
+    if (!isShared && options?.runInScope && !active) {
+      if (!own) throw new Error('Independent Nuxt App services require an active Vue Effect Scope or service factory.')
+      const { instance, value } = initialize(definition, labels.get(definition)!, args, false)
+      let end: (() => void) | undefined = () => disposeIndependent(instance)
+      instance.detachOwner = () => { end = undefined }
+      try {
+        own(() => end?.())
+      }
+      catch (error) {
+        disposeIndependent(instance)
+        throw error
+      }
+      return value
+    }
     return resolve(definition, isShared, args, active?.instance)
+  }
+
+  function disposeIndependent(instance: Instance) {
+    if (disposal || !roots.delete(instance)) return
+    const ordered = disposalOrder([instance], false)
+    const pending = Promise.resolve().then(async () => {
+      await Promise.all(instance.descendantRollbacks ?? [])
+      await disposeInstances(ordered, invokeCleanup, reportDisposalError)
+    }).finally(() => individualDisposals.delete(pending))
+    individualDisposals.add(pending)
+    stopInstances(ordered, reportDisposalError)
   }
 
   function dispose(): Promise<void> {
@@ -264,21 +332,28 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     if (reportingError) {
       throw new Error('Cannot dispose the service container during rollback error reporting.')
     }
-    disposal ??= Promise.resolve().then(async () => {
+    if (disposal) return disposal
+    const ordered = disposalOrder(roots, true)
+    const errors: unknown[] = []
+    const onError = (error: unknown, serviceId: string) => {
+      if (options?.reportDisposalError) reportDisposalError(error, serviceId)
+      else errors.push(error)
+    }
+    disposal = Promise.resolve().then(async () => {
       await Promise.all(rollbacks)
-      const ordered = disposalOrder(roots, true)
+      await Promise.all(individualDisposals)
       sharedRollbacks.clear()
       shared.clear()
       definitions.clear()
       labels.clear()
       roots.clear()
-      const errors: unknown[] = []
-      await disposeInstances(ordered, invokeCleanup, (error) => { errors.push(error) })
+      await disposeInstances(ordered, invokeCleanup, onError)
       await Promise.all(pendingReports)
-      if (rollbackErrors.length || errors.length) {
-        throw new AggregateError([...rollbackErrors.splice(0), ...errors], 'Service cleanup failed.')
+      if (rollbackErrors.length || disposalErrors.length || errors.length) {
+        throw new AggregateError([...rollbackErrors.splice(0), ...disposalErrors.splice(0), ...errors], 'Service cleanup failed.')
       }
     })
+    if (options?.runInScope) stopInstances(ordered, onError)
     return disposal
   }
 
@@ -289,6 +364,9 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     },
     create<Request extends CreateRequest<R>>(...[key, ...args]: Request): Resolution<R[Request[0] & Key<R>]> {
       return resolveKey(key, false, args) as Resolution<R[Request[0] & Key<R>]>
+    },
+    createScoped(key: Key<R>, args: unknown[], own?: OwnInstance): unknown {
+      return resolveKey(key, false, args, own)
     },
     dispose,
   }

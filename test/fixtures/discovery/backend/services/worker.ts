@@ -1,3 +1,4 @@
+import { useService } from '#up-nuxt/services/nitro'
 import { record } from '../utils/fixture-state'
 
 export default defineService((name: string) => {

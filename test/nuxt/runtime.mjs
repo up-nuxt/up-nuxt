@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stripVTControlCharacters } from 'node:util'
 
-async function startServer(directory, options = {}) {
+export async function startServer(directory, options = {}) {
   const started = Promise.withResolvers()
   const exited = Promise.withResolvers()
   // Nitro shortens dev worker shutdown in test and CI environments.
@@ -47,7 +47,21 @@ async function startServer(directory, options = {}) {
   try {
     const url = await started.promise
     return {
+      url,
       get stdout() { return stdout },
+      get stderr() { return stderr },
+      async waitForOutput(pattern) {
+        if (pattern.test(stdout)) return
+        const found = Promise.withResolvers()
+        const check = () => { if (pattern.test(stdout)) found.resolve() }
+        child.stdout.on('data', check)
+        const timeout = setTimeout(() => found.reject(new Error(`Missing server output ${pattern}\n${stdout}\n${stderr}`)), 8000)
+        try { await found.promise }
+        finally {
+          clearTimeout(timeout)
+          child.stdout.off('data', check)
+        }
+      },
       async request(path, method = 'GET') {
         const response = await fetch(url + path, { method, signal: AbortSignal.timeout(10_000) })
         const body = await response.text()
@@ -143,6 +157,15 @@ export async function verifyNitroRuntime(consumer) {
 export async function verifyNitroDevRestart(consumer, nuxt) {
   const route = join(consumer, 'backend/api/service-state.get.ts')
   const routeSource = await readFile(route, 'utf8')
+  async function checkApp(server, token) {
+    const response = await fetch(`${server.url}/?token=${token}`, {
+      headers: { accept: 'text/html' },
+      signal: AbortSignal.timeout(8000),
+    })
+    assert.equal(response.status, 200, server.stdout + server.stderr)
+    assert.match(await response.text(), new RegExp(`id="request">${token}:1<`))
+    await server.waitForOutput(new RegExp(`APP_FIXTURE:shared-cleaned:${token}`))
+  }
   for (let boot = 0; boot < 2; boot++) {
     const log = join(consumer, `.services-dev-${boot}.log`)
     const server = await startServer(consumer, { dev: nuxt, log })
@@ -152,6 +175,7 @@ export async function verifyNitroDevRestart(consumer, nuxt) {
       const current = await readFile(log, 'utf8')
       assert.equal(values(current, 'SERVICE_FIXTURE:plugin:1').length, 1, current)
       assert.equal(values(current, 'SERVICE_FIXTURE:database:initialized').length, 1, current)
+      await checkApp(server, `SSR-dev-${boot}`)
       if (boot === 0) {
         await writeFile(route, routeSource.replace('label: generic.label,', "label: 'REBUILT_NITRO_WORKER',"))
         const deadline = Date.now() + 10_000
@@ -167,6 +191,7 @@ export async function verifyNitroDevRestart(consumer, nuxt) {
         const reloaded = await server.request('/api/service-state')
         assert.equal(reloaded.label, 'REBUILT_NITRO_WORKER')
         assert.equal(reloaded.count, 1)
+        await checkApp(server, 'SSR-dev-rebuilt')
       }
     }
     finally {
@@ -185,10 +210,13 @@ export async function verifyExplicitRuntime(consumer) {
   try {
     assert.deepEqual(await server.request('/api/count'), { count: 1, same: true })
     assert.deepEqual(await server.request('/api/count'), { count: 2, same: true })
+    const app = await fetch(server.url, { signal: AbortSignal.timeout(8000) })
+    assert.equal(app.status, 200, server.stdout + server.stderr)
+    assert.match(await app.text(), /<div>EXPLICIT_APP_SERVICE<\/div>/)
   }
   finally {
     const result = await server.stop()
     assert.equal(result.code, 0, result.stderr)
   }
-  console.log('Explicit Nitro imports with both auto-import contexts disabled passed.')
+  console.log('Explicit App and Nitro imports with both auto-import contexts disabled passed.')
 }

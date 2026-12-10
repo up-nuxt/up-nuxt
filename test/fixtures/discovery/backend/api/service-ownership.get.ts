@@ -1,3 +1,4 @@
+import { useDatabaseService } from '#up-nuxt/services/nitro'
 export default defineEventHandler(() => {
   let denied = false
   try {

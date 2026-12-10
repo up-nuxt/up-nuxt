@@ -72,26 +72,48 @@ export function generateAppTypes(): string {
 
 export const nitroRegistryId = '#up-nuxt/services/nitro-registry'
 export const nitroAccessorsId = '#up-nuxt/services/nitro'
+export const appAccessorsId = '#up-nuxt/services/app'
 
-export function nitroAccessorNames(services: readonly DiscoveredService[]) {
+export function accessorNames(services: readonly DiscoveredService[]) {
   return [
     'defineService', 'onServiceDispose', 'useService', 'createService',
     ...services.flatMap(service => [service.useName, service.createName]),
   ]
 }
 
-export function generateNitroAccessors(services: readonly DiscoveredService[], runtime: string, adapter: string): string {
+export function generateAccessors(
+  services: readonly DiscoveredService[], runtime: string, adapter: string, host: 'App' | 'Nitro',
+): string {
+  const [context, contextSource] = host === 'App' ? ['tryUseNuxtApp', '#app'] : ['useNitroApp', 'nitropack/runtime']
   return [
-    'import { useNitroApp } from "nitropack/runtime"',
-    `import { useNitroService, createNitroService } from ${importSpecifier(adapter)}`,
+    `import { ${context} } from "${contextSource}"`,
+    `import { use${host}Service, create${host}Service } from ${importSpecifier(adapter)}`,
     `export { defineService, onServiceDispose } from ${importSpecifier(runtime)}`,
-    'function getApp() { return useNitroApp() }',
-    'export function useService(id) { return useNitroService(getApp, id) }',
-    'export function createService(id, ...args) { return createNitroService(getApp, id, args) }',
+    `function getApp() { return ${context}() }`,
+    `export function useService(id) { return use${host}Service(getApp, id) }`,
+    `export function createService(id, ...args) { return create${host}Service(getApp, id, args) }`,
     ...services.flatMap(({ id, useName, createName }) => [
       `export function ${useName}() { return useService(${JSON.stringify(id)}) }`,
       `export function ${createName}(...args) { return createService(${JSON.stringify(id)}, ...args) }`,
     ]),
+    '',
+  ].join('\n')
+}
+
+export function generateAppPlugin(adapter: string, mode: 'client' | 'server', response: string): string {
+  return [
+    'import { defineNuxtPlugin } from "#app"',
+    `import { registry } from "#build/services/${mode === 'client' ? 'browser' : 'ssr'}"`,
+    `import { installAppServices } from ${importSpecifier(adapter)}`,
+    ...(mode === 'server' ? [`import { bindSsrClose } from ${importSpecifier(response)}`] : []),
+    'export default defineNuxtPlugin({',
+    '  name: "up-nuxt/services:app",',
+    '  setup(app) {',
+    mode === 'client'
+      ? '    installAppServices(app, registry, close => app.vueApp.onUnmount(close))'
+      : '    installAppServices(app, registry, close => bindSsrClose(app.ssrContext.event, close))',
+    '  },',
+    '})',
     '',
   ].join('\n')
 }
@@ -105,10 +127,13 @@ export function generateNitroPlugin(adapter: string): string {
   ].join('\n')
 }
 
-export function generateNitroTypes(services: readonly DiscoveredService[], runtime: string, definitions: string): string {
+export function generateAccessorTypes(
+  id: string, services: readonly DiscoveredService[], runtime: string, definitions: string,
+  genericServices = services,
+): string {
   const definitionTypes = `import(${importSpecifier(definitions)})`
   return [
-    `declare module '${nitroAccessorsId}' {`,
+    `declare module '${id}' {`,
     `  export const defineService: typeof import(${importSpecifier(runtime)}).defineService`,
     `  export const onServiceDispose: typeof import(${importSpecifier(runtime)}).onServiceDispose`,
     `  type Args<D> = ${definitionTypes}.ServiceArgs<D>`,
@@ -117,7 +142,7 @@ export function generateNitroTypes(services: readonly DiscoveredService[], runti
     '  interface Registry {',
     ...services.map(({ id, file }) => `    ${JSON.stringify(id)}: typeof import(${importSpecifier(file)}).default`),
     '  }',
-    '  type Key = keyof Registry',
+    `  type Key = ${genericServices === services ? 'keyof Registry' : genericServices.map(({ id }) => JSON.stringify(id)).join(' | ') || 'never'}`,
     '  type CreateRequest<K extends Key> = K extends Key ? [id: K, ...args: Args<Registry[K]>] : never',
     '  export function useService<K extends Key>(id: K, ...args: Shared<NoInfer<Registry[K]>> extends true ? [] : [unavailable: never]): Result<Registry[K]>',
     '  export function createService<K extends Key>(...request: [id: K, ...args: Args<Registry[K]>] & NoInfer<CreateRequest<K>>): Result<Registry[K]>',

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { verifyNuxtApp } from './app.mjs'
 import { verifyExplicitRuntime, verifyNitroDevRestart, verifyNitroRuntime } from './runtime.mjs'
 
 const project = fileURLToPath(new URL('../..', import.meta.url))
@@ -28,6 +29,7 @@ function run(command, { mode = '', failure, env } = {}) {
     return
   }
   assert.equal(output.status, 0, output.stdout + output.stderr)
+  return output.stdout + output.stderr
 }
 
 async function sources(directory) {
@@ -64,6 +66,7 @@ try {
     await symlink(join(project, 'node_modules', name), join(modules, name), 'junction')
   }
   const requireNuxt = createRequire(join(await realpath(join(project, 'node_modules/nuxt')), 'package.json'))
+  await symlink(dirname(requireNuxt.resolve('vue-router/package.json')), join(modules, 'vue-router'), 'junction')
   const requireNitro = createRequire(requireNuxt.resolve('@nuxt/nitro-server/package.json'))
   for (const name of ['h3', 'nitropack']) {
     await symlink(dirname(requireNitro.resolve(`${name}/package.json`)), join(modules, name), 'junction')
@@ -88,9 +91,12 @@ try {
     for (const imports of [app, nitro]) {
       if (disabled) assert.doesNotMatch(imports, /\bdefineService\b/)
       else assert.match(imports, /\bdefineService\b/)
-      assert.doesNotMatch(imports, /defineLazyService|createAudioPlaybackService/)
+      assert.doesNotMatch(imports, /defineLazyService/)
     }
-    assert.doesNotMatch(app, /useDatabaseService|useCounterService|\bcreateService\b/)
+    assert.doesNotMatch(app, /useAliasService|useCounterService/)
+    assert.doesNotMatch(nitro, /createAudioPlaybackService/)
+    if (disabled) assert.doesNotMatch(app, /useDatabaseService|\bcreateService\b/)
+    else assert.match(app, /useDatabaseService/)
     if (disabled) assert.doesNotMatch(nitro, /useDatabaseService|useCounterService|\bcreateService\b/)
     else assert.match(nitro, /useDatabaseService/)
   }
@@ -124,22 +130,25 @@ try {
   const serverText = server.map(file => file.code).join('\n')
   assert.match(clientText, /APP_BROWSER_ONLY_SENTINEL/)
   assert.match(clientText, /APP_UNIVERSAL_SENTINEL/)
-  assert.doesNotMatch(clientText, /APP_SSR_ONLY_SENTINEL|NITRO_ONLY_SENTINEL/)
+  assert.doesNotMatch(clientText, /APP_SSR_ONLY_SENTINEL|NITRO_ONLY_SENTINEL|node:async_hooks/)
   assert.match(serverText, /APP_SSR_ONLY_SENTINEL/)
   assert.doesNotMatch(serverText, /APP_BROWSER_ONLY_SENTINEL/)
   assert.match(serverText, /NITRO_ONLY_SENTINEL/)
   assert.match(clientText, /FINGERPRINT_SERVICE_SENTINEL/)
   console.log('Production browser, SSR and Nitro bundle isolation passed.')
   await verifyNitroRuntime(consumer)
+  await verifyNuxtApp(consumer)
   await verifyNitroDevRestart(consumer, nuxt)
   const prerenderLog = join(consumer, '.services-prerender.log')
-  run('build', { mode: 'prerender', env: { SERVICES_FIXTURE_LOG: prerenderLog } })
+  const prerenderOutput = run('build', { mode: 'prerender', env: { SERVICES_FIXTURE_LOG: prerenderLog } })
   const prerendered = JSON.parse(await readFile(join(consumer, '.output/public/api/service-state'), 'utf8'))
   assert.equal(prerendered.count, 1)
   const prerenderEvents = await readFile(prerenderLog, 'utf8')
   assert.match(prerenderEvents, /SERVICE_FIXTURE:database:initialized[\s\S]*SERVICE_FIXTURE:database:cleanup/)
   assert.equal(prerenderEvents.match(/SERVICE_FIXTURE:database:cleanup/g)?.length, 1)
-  console.log('Nitro prerender resolves services and closes its container.')
+  assert.match(await readFile(join(consumer, '.output/public/other/index.html'), 'utf8'), /id="other">0:0</)
+  assert.match(prerenderOutput, /APP_FIXTURE:shared-cleaned:/)
+  console.log('Nitro prerender closes both the SSR App and Nitro containers.')
 
   for (const suffix of ['', '.server']) {
     await temporaryFixtureFile(`ui/plugins/nitro-access${suffix}.ts`, [
