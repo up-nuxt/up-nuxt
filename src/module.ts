@@ -7,17 +7,18 @@ import {
   addPlugin,
   addTemplate,
   createResolver,
-  defineNuxtModule,
+  defineUpNuxtModule,
   getLayerDirectories,
   hasNuxtCompatibility,
-} from '@nuxt/kit'
+  type NuxtModule,
+} from '@up-nuxt/kit'
 import { registerDevtools } from './devtools/register'
 
 export type ModuleOptions = Record<string, never>
 
-export default defineNuxtModule<ModuleOptions>({
+const states: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
+  name: 'states',
   meta: {
-    name: '@up-nuxt/states',
     compatibility: {
       nuxt: '^4.0.0',
     },
@@ -98,3 +99,5 @@ export default defineNuxtModule<ModuleOptions>({
     addImportsDir(stateDirectories.flatMap((directory) => [directory, `${directory}/**`]))
   },
 })
+
+export default states

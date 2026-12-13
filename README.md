@@ -155,7 +155,12 @@ See [architecture](./docs/architecture.md) for implementation details and the
 
 ## Development
 
-Requires Node.js 24 or 26 and pnpm.
+Use pnpm 12.26.0. This checkout links to `../kit` for local development.
+Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
+The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
+Kit and Schema at build time and requires Nuxt ^4.7.1.
+
+Use Node.js 24.15+ within the 24.x series or Node 26.
 
 ```bash
 pnpm install

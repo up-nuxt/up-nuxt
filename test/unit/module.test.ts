@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { getLayerDirectories, loadNuxt } from '@nuxt/kit'
+import { getLayerDirectories, loadNuxt } from 'nuxt/kit'
 import { describe, expect, it, vi } from 'vitest'
 import NuxtState from '../../src/module'
 

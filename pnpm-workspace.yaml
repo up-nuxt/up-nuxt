@@ -10,3 +10,6 @@ enableGlobalVirtualStore: false
 allowBuilds:
   esbuild: true
   unrs-resolver: true
+
+overrides:
+  '@up-nuxt/kit': link:../kit
