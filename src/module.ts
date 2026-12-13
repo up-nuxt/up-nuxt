@@ -1,5 +1,5 @@
-import type { NuxtModule } from '@nuxt/schema'
-import { createResolver, defineNuxtModule, useLogger } from '@nuxt/kit'
+import type { NuxtModule } from '@up-nuxt/kit'
+import { createResolver, defineUpNuxtModule } from '@up-nuxt/kit'
 import { scanProject } from './core/index.js'
 import { createRoutingPolicy, type RoutingOptions } from './core/routing.js'
 import { registerFeatureComponents } from './integrations/components.js'
@@ -24,8 +24,10 @@ export interface ModuleOptions {
   server?: ServerOptions
   flags?: FlagsOptions
 }
-const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
-  meta: { name: '@up-nuxt/features', configKey: 'feature', compatibility: { nuxt: '^4.6.4' } },
+const module: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
+  name: 'features',
+  configKey: 'feature',
+  meta: { compatibility: { nuxt: '^4.6.4' } },
   defaults: {
     components: { autoImport: true, prefix: true },
     composables: { autoImport: false },
@@ -33,7 +35,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     server: { enabled: false },
     flags: { enabled: false },
   },
-  async setup(options, nuxt) {
+  async setup(options, nuxt, { logger }) {
     const result = await scanProject(
       {
         rootDir: nuxt.options.rootDir,
@@ -52,7 +54,6 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
           .join('\n'),
       )
     const prefixFor = createRoutingPolicy(result.registry, options.routing)
-    const logger = useLogger('@up-nuxt/features')
     for (const diagnostic of result.diagnostics)
       logger.warn(`[${diagnostic.code}] ${diagnostic.message}`)
     registerFeatureTypeSources(result.registry, nuxt)

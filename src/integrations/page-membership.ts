@@ -1,5 +1,5 @@
 import { basename, join, relative, sep } from 'node:path'
-import type { Nuxt, NuxtPage } from '@nuxt/schema'
+import type { Nuxt, NuxtPage } from '@up-nuxt/kit'
 import { buildRegistry } from '../core/registry.js'
 import type { FeatureDeclaration, FeatureRegistry } from '../core/types.js'
 import type { loadNuxtRouting } from './nuxt-routing.js'

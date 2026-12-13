@@ -34,7 +34,7 @@ features/shop/
 
 For app-only features, put resources directly under `app/features/<name>/`. For server-only features, use `server/features/<name>/`. Full-stack features use `features/<name>/app/` and `features/<name>/server/`. Nested features and groups sit next to those scopes. Feature names prefix routes by default. Parenthesized groups such as `features/shop/(checkout)/` organize related resources without adding a URL segment by default. Restart Nuxt after adding, moving, or removing feature resources.
 
-Requires Nuxt 4.6.4 or later in the 4.x series and Node 24 or 26. With Nuxt 4.7.0, use Node 24.15 or later in the 24.x series, or Node 26. Feature server registration supports Nitro 2.13.6 and 2.14.0. The current tests use Nuxt 4.7.0 and Nitro 2.14.0. See the [architecture guide](https://github.com/up-nuxt/features/blob/main/docs/architecture.md) for routing options, naming rules, and discovery boundaries.
+Use Nuxt ^4.7.1 with Node 24.15 or later in the 24.x series, or Node 26. Feature server registration supports Nitro 2.13.6 and 2.14.0. The current tests use Nuxt 4.7.1 and Nitro 2.14.0. See the [architecture guide](https://github.com/up-nuxt/features/blob/main/docs/architecture.md) for routing options, naming rules, and discovery boundaries.
 
 ## Experimental OpenFeature integration
 
@@ -69,5 +69,10 @@ export default defineEventHandler(async (event) => ({
 A feature is available when its own flag and all bound ancestor flags pass. Unavailable evaluations use the binding's default. Use these decisions for rollouts, enforce authorization separately, and avoid sharing cached personalized responses across users. See the [server-side availability guide](https://github.com/up-nuxt/features/blob/main/docs/architecture.md#server-side-feature-availability) for context, fallbacks, and caching.
 
 ## Development
+
+Use pnpm 12.26.0. This checkout links to `../kit` for local development.
+Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
+The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
+Kit and Schema at build time and requires Nuxt ^4.7.1.
 
 Run `pnpm install` to set up the repository, `pnpm dev` to start the playground, and `pnpm test` to run the tests.

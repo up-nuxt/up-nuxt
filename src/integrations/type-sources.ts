@@ -1,5 +1,5 @@
 import { sep } from 'node:path'
-import type { Nuxt } from '@nuxt/schema'
+import type { Nuxt } from '@up-nuxt/kit'
 import type { FeatureRegistry } from '../core/types.js'
 
 export function registerFeatureTypeSources(registry: FeatureRegistry, nuxt: Nuxt) {

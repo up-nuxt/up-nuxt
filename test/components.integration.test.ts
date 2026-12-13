@@ -6,8 +6,8 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build as buildNuxt, loadNuxt } from 'nuxt'
 import { expect, it } from 'vitest'
-import { defineNuxtModule } from '@nuxt/kit'
-import type { ComponentsDir, Nuxt, NuxtApp, NuxtModule } from '@nuxt/schema'
+import { defineNuxtModule } from 'nuxt/kit'
+import type { ComponentsDir, Nuxt, NuxtApp, NuxtModule } from 'nuxt/schema'
 const project = fileURLToPath(new URL('..', import.meta.url))
 async function fixture(
   files: Record<string, string>,

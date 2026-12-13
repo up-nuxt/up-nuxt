@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -23,6 +23,8 @@ async function write(root, path, contents) {
 
 async function verifyConsumer(tarball, enabled, storeDir) {
   const root = join(temporary, enabled ? 'with-sdk' : 'without-sdk')
+  // Resolve the unpublished Kit from its distributable files in the isolated consumer.
+  await write(root, 'pnpm-workspace.yaml', "overrides:\n  '@up-nuxt/kit': file:../kit\n")
   await write(root, 'package.json', JSON.stringify({
     name: enabled ? 'features-with-sdk' : 'features-without-sdk',
     private: true,
@@ -37,8 +39,9 @@ async function verifyConsumer(tarball, enabled, storeDir) {
 
   // Seed Nuxt's graph with the same versions as the repository. pnpm still installs
   // and resolves the packed module as an independent consumer dependency.
-  const importer = lockfile.indexOf('importers:')
-  const packages = lockfile.indexOf('\npackages:')
+  // pnpm 12 puts the package manager in a separate YAML document.
+  const importer = lockfile.lastIndexOf('importers:')
+  const packages = lockfile.indexOf('\npackages:', importer)
   assert.ok(importer >= 0 && packages > importer)
   const locked = lockfile.slice(importer, packages).split('\n')
   const dependency = (name) => {
@@ -56,16 +59,14 @@ async function verifyConsumer(tarball, enabled, storeDir) {
     )
   }
   await write(root, 'pnpm-lock.yaml', [
-    lockfile.slice(0, importer),
+    lockfile.slice(0, importer).replace('link:../kit', 'file:../kit'),
     'importers:\n\n  .:\n    dependencies:\n',
     pins.join('\n') + '\n',
     packageEntries,
   ].join(''))
   await run('pnpm', [
-    'install', '--offline', '--no-frozen-lockfile', '--ignore-scripts', '--fetch-retries=0',
+    'install', '--offline', '--no-frozen-lockfile', '--ignore-scripts',
     '--store-dir', storeDir,
-    // The registry dependencies come from this checkout's already installed lockfile.
-    '--trust-lockfile',
   ], { cwd: root, timeout: 60_000 })
   const consumer = createRequire(join(root, 'package.json'))
   if (enabled) assert.ok(consumer.resolve('@openfeature/server-sdk'))
@@ -148,6 +149,9 @@ await isFeatureEnabled(event, 'shop', { context: await context(event) })` : ''}
 }
 
 try {
+  for (const file of ['package.json', 'dist']) {
+    await cp(join(project, 'node_modules/@up-nuxt/kit', file), join(temporary, 'kit', file), { recursive: true })
+  }
   // A temporary consumer can be on another volume and get a different default store.
   const { stdout: storePath } = await run('pnpm', ['store', 'path'], { cwd: project })
   const storeDir = dirname(storePath.trim())

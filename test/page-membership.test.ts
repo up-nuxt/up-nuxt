@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import type { NuxtPage } from '@nuxt/schema'
+import type { NuxtPage } from 'nuxt/schema'
 import { expect, it } from 'vitest'
 import { buildRouteMembership, type PageOrigin } from '../src/integrations/page-membership.js'
 

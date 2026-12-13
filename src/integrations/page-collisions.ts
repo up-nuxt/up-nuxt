@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import type { NuxtPage } from '@nuxt/schema'
+import type { NuxtPage } from '@up-nuxt/kit'
 import { pagePath, routeFiles } from './page-membership.js'
 
 interface RouteClaim {

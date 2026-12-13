@@ -1,6 +1,6 @@
 import { isAbsolute, relative, sep } from 'node:path'
-import { addComponentsDir, resolveAlias } from '@nuxt/kit'
-import type { Component, ComponentsDir, Nuxt } from '@nuxt/schema'
+import { addComponentsDir, resolveAlias } from '@up-nuxt/kit'
+import type { Component, ComponentsDir, Nuxt } from '@up-nuxt/kit'
 import { assertSafeComponentFile } from './component-safety.js'
 import { assertSafeResourceTree } from './resource-safety.js'
 import type { FeatureRegistry } from '../core/types.js'

@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
-import { addVitePlugin, useLogger } from '@nuxt/kit'
-import type { Nuxt, NuxtHooks } from '@nuxt/schema'
+import { addVitePlugin, useLogger } from '@up-nuxt/kit'
+import type { Nuxt, NuxtHooks } from '@up-nuxt/kit'
 import { setRouteMembership } from './page-membership.js'
 import { containsPath, symlinkError } from './resource-safety.js'
 

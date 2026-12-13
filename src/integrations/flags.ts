@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
-import { addNitroPlugin, addServerTemplate, findPath, resolveAlias, useLogger } from '@nuxt/kit'
-import type { Nuxt } from '@nuxt/schema'
+import { addNitroPlugin, addServerTemplate, findPath, resolveAlias, useLogger } from '@up-nuxt/kit'
+import type { Nuxt } from '@up-nuxt/kit'
 import type { FeatureRegistry } from '../core/types.js'
 import type { DeclarationAvailability } from '../runtime/server/policy.js'
 import { compileFlagBindings, readFlagBindings, type FlagsOptions } from './flag-bindings.js'

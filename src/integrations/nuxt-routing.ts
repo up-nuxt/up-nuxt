@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Nuxt, NuxtPage } from '@nuxt/schema'
+import type { Nuxt, NuxtPage } from '@up-nuxt/kit'
 
 interface PageParserOptions {
   roots: string[]

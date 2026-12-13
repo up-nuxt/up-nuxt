@@ -15,7 +15,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { NuxtHooks } from '@nuxt/schema'
+import type { NuxtHooks } from 'nuxt/schema'
 import { build, loadNuxt } from 'nuxt'
 import { expect, it } from 'vitest'
 import { getServerResources } from '../src/integrations/server.js'
@@ -142,7 +142,7 @@ it(
       {
         'extra/api/(transparent)/sample.get.ts': handler('scanned'),
         'explicit.ts': handler('explicit'),
-        'modules/probe.ts': `import { addServerScanDir, addServerHandler, defineNuxtModule } from '@nuxt/kit'
+        'modules/probe.ts': `import { addServerScanDir, addServerHandler, defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({ setup(_, nuxt) {
         addServerScanDir(nuxt.options.rootDir + '/extra')
         addServerHandler({ route: '/api/custom', method: 'post', handler: nuxt.options.rootDir + '/explicit.ts' })
@@ -192,7 +192,7 @@ it(
           'export default defineEventHandler((event) => { setResponseHeader(event, "x-method", "head") })',
         'features/shop/server/api/files/pinned.get.ts': handler('static priority'),
         'features/shop/server/api/users/me.get.ts': handler('static user'),
-        'modules/duplicate-plugin.ts': `import { addNitroPlugin, defineNuxtModule } from '@nuxt/kit'
+        'modules/duplicate-plugin.ts': `import { addNitroPlugin, defineNuxtModule } from 'nuxt/kit'
           export default defineNuxtModule({ setup(_, nuxt) {
             addNitroPlugin(nuxt.options.rootDir + '/features/shop/server/plugins/start.ts')
           } })`,
@@ -519,7 +519,7 @@ it('rejects the same effective slot registered by another module', { timeout }, 
     {
       'features/shop/server/api/value.get.ts': handler('feature'),
       'other.get.ts': handler('other'),
-      'modules/other.ts': `import { addServerHandler, defineNuxtModule } from '@nuxt/kit'
+      'modules/other.ts': `import { addServerHandler, defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({ setup(_, nuxt) {
         addServerHandler({ route: '/api/shop/value', handler: nuxt.options.rootDir + '/other.get.ts' })
       } })`,
@@ -537,7 +537,7 @@ it(
     await fixture(
       {
         'features/shop/server/middleware/trace.ts': 'export default defineEventHandler(() => {})',
-        'modules/other.ts': `import { addServerHandler, defineNuxtModule } from '@nuxt/kit'
+        'modules/other.ts': `import { addServerHandler, defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({ setup(_, nuxt) {
         addServerHandler({ middleware: true, handler: nuxt.options.rootDir + '/features/shop/server/middleware/trace.ts' })
       } })`,
@@ -556,7 +556,7 @@ it(
     await fixture(
       {
         'features/shop/server/api/value.get.ts': handler('feature'),
-        'modules/other.ts': `import { addServerScanDir, defineNuxtModule } from '@nuxt/kit'
+        'modules/other.ts': `import { addServerScanDir, defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({ setup(_, nuxt) {
         addServerScanDir(nuxt.options.rootDir + '/features/shop/server')
       } })`,
@@ -638,7 +638,7 @@ it.each([
   },
 )
 
-const devModule = `import { addDevServerHandler, defineNuxtModule } from '@nuxt/kit'
+const devModule = `import { addDevServerHandler, defineNuxtModule } from 'nuxt/kit'
 export default defineNuxtModule({
   setup(_, nuxt) {
     addDevServerHandler({ route: nuxt.options.runtimeConfig.devHandlerPath, handler: function developmentProbe() { return 'development handler' } })
@@ -729,7 +729,7 @@ it(
         'server/features/shop/api/absolute/other.get.ts': handler(
           'absolute pattern does not apply here',
         ),
-        'modules/ignores.ts': `import { defineNuxtModule } from '@nuxt/kit'
+        'modules/ignores.ts': `import { defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({ setup(_, nuxt) {
         nuxt.hook('nitro:config', (config) => {
           config.ignore ||= []

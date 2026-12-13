@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build, loadNuxt } from 'nuxt'
-import type { NuxtHooks } from '@nuxt/schema'
+import type { NuxtHooks } from 'nuxt/schema'
 import { expect, it, vi } from 'vitest'
 
 const project = fileURLToPath(new URL('..', import.meta.url))
@@ -162,7 +162,7 @@ it.each([undefined, 0, -10, 100])(
       {
         'features/shop/app/composables/useCart.ts': named('useCart'),
         'external.ts': named('useExternal'),
-        'modules/external.ts': `import { addImports, defineNuxtModule } from '@nuxt/kit'
+        'modules/external.ts': `import { addImports, defineNuxtModule } from 'nuxt/kit'
       export default defineNuxtModule({setup(_, nuxt) {
         addImports({ name: 'useExternal', as: 'useCart', from: nuxt.options.rootDir + '/external.ts', priority: ${priority} })
       }})`,
@@ -332,7 +332,7 @@ it(
   async () => {
     await fixture(
       {
-        'modules/capture-imports.ts': `import { defineNuxtModule } from '@nuxt/kit'
+        'modules/capture-imports.ts': `import { defineNuxtModule } from 'nuxt/kit'
         import { writeFile } from 'node:fs/promises'
         import { join } from 'node:path'
         export default defineNuxtModule({ setup(_, nuxt) {

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import type { NuxtImport } from '@nuxt/schema'
+import type { NuxtImport } from '@up-nuxt/kit'
 
 export async function loadNuxtUnimport(nuxtManifest: string): Promise<{
   scanDirExports(

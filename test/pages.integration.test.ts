@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Nuxt, NuxtPage } from '@nuxt/schema'
+import type { Nuxt, NuxtPage } from 'nuxt/schema'
 import { build, loadNuxt } from 'nuxt'
 import { expect, it } from 'vitest'
 import ts from 'typescript'

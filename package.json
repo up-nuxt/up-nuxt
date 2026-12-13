@@ -41,9 +41,10 @@
     "check:playground": "nuxt build playground"
   },
   "dependencies": {
-    "@nuxt/kit": "4.7.0"
+    "@up-nuxt/kit": "0.1.0"
   },
   "peerDependencies": {
+    "nuxt": "^4.6.4",
     "@openfeature/server-sdk": "^1.23.0"
   },
   "peerDependenciesMeta": {
@@ -51,15 +52,14 @@
   },
   "devDependencies": {
     "@nuxt/module-builder": "1.0.4",
-    "@nuxt/schema": "4.7.0",
     "@openfeature/server-sdk": "1.23.0",
     "@types/node": "^24.19.2",
-    "nuxt": "4.7.0",
+    "nuxt": "4.7.1",
     "typescript": "6.0.3",
     "vitest": "5.1.0"
   },
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
   },
-  "packageManager": "pnpm@11.17.0"
+  "packageManager": "pnpm@12.26.0"
 }
