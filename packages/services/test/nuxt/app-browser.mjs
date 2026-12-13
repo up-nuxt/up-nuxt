@@ -1,35 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { constants } from 'node:fs'
-import { access, mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, delimiter, join, resolve } from 'node:path'
-
-export async function browserExecutable() {
-  const configured = process.env.SERVICES_BROWSER
-  const candidates =
-    configured && basename(configured) === configured
-      ? (process.env.PATH ?? '')
-          .split(delimiter)
-          .filter(Boolean)
-          .map((dir) => resolve(dir, configured))
-      : configured
-        ? [configured]
-        : undefined
-  for (const path of candidates ?? [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/google-chrome',
-  ]) {
-    try {
-      await access(path, constants.X_OK)
-      if ((await stat(path)).isFile()) return path
-    } catch {
-      /* Try the next system installation. */
-    }
-  }
-}
+import { join } from 'node:path'
 
 export async function verifyAppBrowser(binary, url) {
   const profile = await mkdtemp(join(tmpdir(), 'services-browser-'))

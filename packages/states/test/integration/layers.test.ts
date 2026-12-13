@@ -1,14 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { $fetch, createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { browserOptions } from '../browser-options'
 
 describe('Nuxt Layers', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('../fixtures/layers', import.meta.url)),
     browser: true,
-    browserOptions: {
-      type: 'chromium',
-    },
+    browserOptions,
   })
 
   it('auto-imports project, local, nested, explicit, and package-layer states', async () => {

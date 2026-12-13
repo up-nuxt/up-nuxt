@@ -1,15 +1,14 @@
 import { fileURLToPath } from 'node:url'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { browserOptions } from '../browser-options'
 
 describe('development hydration', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('../fixtures/basic', import.meta.url)),
     dev: true,
     browser: true,
-    browserOptions: {
-      type: 'chromium',
-    },
+    browserOptions,
   })
 
   it('uses matching generated keys in the development server and client', async () => {

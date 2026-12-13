@@ -2,6 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { browserOptions } from '../browser-options'
 
 describe('Nuxt Layers DevTools metadata', async () => {
   const layerCounterPath = fileURLToPath(
@@ -12,7 +13,7 @@ describe('Nuxt Layers DevTools metadata', async () => {
     rootDir: fileURLToPath(new URL('../fixtures/layers', import.meta.url)),
     dev: true,
     browser: true,
-    browserOptions: { type: 'chromium' },
+    browserOptions,
   })
 
   it('reports resolved layer origins without duplicate collision winners', async () => {

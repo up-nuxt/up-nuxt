@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { browserOptions } from '../browser-options'
 
 type DevframeWindow = Window & {
   __DEVFRAME_HUB_CLIENT_CONTEXT__?: {
@@ -17,7 +18,7 @@ describe('Nuxt DevTools v4 dock', async () => {
     rootDir: fileURLToPath(new URL('../fixtures/basic', import.meta.url)),
     dev: true,
     browser: true,
-    browserOptions: { type: 'chromium' },
+    browserOptions,
     // Nuxt DevTools skips initialization in the test runner's inherited environment.
     env: { TEST: '', VITEST: '' },
     nuxtConfig: { test: false, devtools: { enabled: true, disableAuthorization: true } },

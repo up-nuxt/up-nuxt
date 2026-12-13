@@ -1,14 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { browserOptions } from '../browser-options'
 
 describe('browser hydration', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('../fixtures/basic', import.meta.url)),
     browser: true,
-    browserOptions: {
-      type: 'chromium',
-    },
+    browserOptions,
   })
 
   it('hydrates refs and reactives before mount without mismatches', async () => {

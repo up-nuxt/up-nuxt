@@ -9,7 +9,7 @@
     "dev:states": "pnpm --filter @up-nuxt/states-playground dev",
     "build": "pnpm --filter './packages/*' -r run build",
     "build:playgrounds": "pnpm --filter './playgrounds/*' -r run build",
-    "test": "pnpm --filter './packages/*' -r --workspace-concurrency=1 run test",
+    "test": "node --test tooling/test/*.test.mjs && pnpm --filter './packages/*' -r --workspace-concurrency=1 run test",
     "test:nuxt": "pnpm --filter @up-nuxt/services test:nuxt:strict",
     "test:package": "pnpm --filter './packages/*' -r --workspace-concurrency=1 run test:package",
     "typecheck": "pnpm --filter './packages/*' -r run typecheck",

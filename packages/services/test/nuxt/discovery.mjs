@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyNuxtApp } from './app.mjs'
-import { browserExecutable } from './app-browser.mjs'
+import { browserExecutable } from '../../../../tooling/test/browser.ts'
 import {
   startServer,
   verifyExplicitRuntime,
@@ -26,7 +26,7 @@ import {
 
 const project = fileURLToPath(new URL('../..', import.meta.url))
 const fixture = join(project, 'test/fixtures/discovery')
-const browser = await browserExecutable()
+const browser = await browserExecutable(process.env.SERVICES_BROWSER)
 if (process.argv.includes('--require-browser') && !browser) {
   throw new Error(
     'Chromium is required. Install Chromium or set SERVICES_BROWSER to an executable.',

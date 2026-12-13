@@ -9,7 +9,7 @@ pnpm build
 pnpm check
 ```
 
-On Linux add `--with-deps` to the browser install command if needed. The Services tests use system Chrome or Chromium. Set `SERVICES_BROWSER` to an executable name on PATH or an absolute path. CI uses the browser installed by Playwright.
+On Linux add `--with-deps` to the browser install command if needed. The States and Services suites detect system Chrome on macOS and Chromium or Chrome on Linux. To choose another executable, set `UP_NUXT_BROWSER` to an executable name on PATH or an absolute path. `SERVICES_BROWSER` overrides this for Services. CI uses the browser installed by Playwright.
 
 | Command                                                | Coverage                                                 |
 | ------------------------------------------------------ | -------------------------------------------------------- |
