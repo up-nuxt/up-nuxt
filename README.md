@@ -63,10 +63,18 @@ to keep the general feature root.
 
 ## Develop locally
 
-This checkout uses pnpm overrides for three adjacent, already built repositories.
-Keep `../features`, `../nuxt-state` and `../services` available with their
-dependencies and built `dist/` directories. This project's scripts do not rebuild them.
-The package manifest uses exact versions for consumers.
+Use pnpm 12.26.0. Local overrides link four sibling repositories. Build
+`../kit` first, then `../features`, `../nuxt-state` and `../services`.
+Each repository manages its own dependencies and lockfile. The package
+manifest pins versions for consumers.
+
+The three modules register through `defineUpNuxtModule`. This package uses
+Kit's re-export of `defineNuxtModule` to preserve the unscoped name `up-nuxt`.
+Kit supplies build tooling only. Applications continue to supply Vue.
+
+`pnpm test:package` rebuilds and packs all five checkouts. It installs the
+archives in a temporary app using the local pnpm cache, checks the public
+types and verifies the generated imports in a production build.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -82,6 +90,7 @@ pnpm typecheck
 pnpm test
 pnpm typecheck:playground
 pnpm build:playground
+pnpm test:package
 pnpm pack
 ```
 

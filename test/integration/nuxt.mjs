@@ -3,7 +3,8 @@ import { cp, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadNuxt } from '@nuxt/kit'
+import { loadNuxt } from 'nuxt/kit'
+import { useUpNuxt } from '@up-nuxt/kit'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const cwd = join(root, 'test/fixtures/app')
@@ -24,6 +25,12 @@ async function check(overrides, expected, verify) {
       .map(mod => mod.meta.name)
       .filter(name => name?.startsWith('@up-nuxt/'))
     assert.deepEqual(installed.sort(), expected.map(key => `@up-nuxt/${key}`).sort())
+    if (installed.length) {
+      const context = useUpNuxt(nuxt)
+      assert.equal(context.phase, 'ready')
+      assert.deepEqual([...context.modules].sort(), installed)
+      assert.equal(context.capabilities.get('features:sources'), undefined)
+    }
     verify?.(nuxt.options)
   } finally {
     await nuxt.close()

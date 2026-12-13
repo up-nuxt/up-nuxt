@@ -20,14 +20,14 @@
     "build:playground": "pnpm build && nuxt build playground",
     "typecheck": "pnpm build && tsc --noEmit",
     "test": "pnpm build && vitest run && node --test test/integration/nuxt.mjs",
+    "test:package": "node test/package.mjs",
     "typecheck:playground": "pnpm build && nuxt typecheck playground"
   },
   "dependencies": {
-    "@nuxt/kit": "4.7.1",
+    "@up-nuxt/kit": "0.1.0",
     "@up-nuxt/features": "0.1.1",
     "@up-nuxt/services": "0.1.0",
-    "@up-nuxt/states": "1.1.2",
-    "@nuxt/schema": "4.7.1"
+    "@up-nuxt/states": "1.1.2"
   },
   "peerDependencies": {
     "nuxt": "^4.7.1",

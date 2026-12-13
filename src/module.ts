@@ -1,5 +1,5 @@
-import { defineNuxtModule, hasNuxtModule, useLogger } from '@nuxt/kit'
-import type { NuxtModule } from '@nuxt/schema'
+import { defineNuxtModule, hasNuxtModule, useLogger } from '@up-nuxt/kit'
+import type { NuxtModule } from '@up-nuxt/kit'
 import { resolveModules } from './core/resolve.js'
 import { conflicts, isOptions } from './core/validate.js'
 import { registry } from './modules/index.js'
