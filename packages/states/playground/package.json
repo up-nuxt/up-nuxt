@@ -1,0 +1,14 @@
+{
+  "name": "@up-nuxt/states-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate"
+  },
+  "dependencies": {
+    "@up-nuxt/states": "workspace:*",
+    "nuxt": "4.7.1"
+  }
+}

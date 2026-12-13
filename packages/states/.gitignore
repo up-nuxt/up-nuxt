@@ -1,0 +1,13 @@
+.DS_Store
+.npmrc
+.nuxt
+.output
+.data
+dist
+node_modules
+.pnpm-store
+playwright-report
+test-results
+coverage
+benchmarks/bundle-size/results
+*.log
