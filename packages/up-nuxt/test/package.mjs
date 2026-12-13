@@ -15,10 +15,10 @@ function run(args, directory = cwd) {
 
 try {
   const overrides = {}
-  for (const [name, version] of Object.entries(manifest.dependencies)) {
+  for (const name of Object.keys(manifest.dependencies)) {
     const dir = await realpath(join(project, 'node_modules', name))
     const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
-    assert.equal(pkg.version, version, name)
+    assert.equal(pkg.name, name)
     const archive = name.split('/').pop() + '.tgz'
     run(['pack', '--out', join(cwd, archive)], dir)
     overrides[name] = 'file:./' + archive
@@ -26,14 +26,16 @@ try {
   run(['pack', '--out', join(cwd, 'up-nuxt.tgz')], project)
 
   // Only the umbrella and the app's own peers are direct dependencies.
-  const { nuxt, vue } = manifest.devDependencies
+  const version = async name => JSON.parse(await readFile(join(project, 'node_modules', name, 'package.json'), 'utf8')).version
+  const nuxt = await version('nuxt')
+  const vue = await version('vue')
   await writeFile(join(cwd, 'package.json'), JSON.stringify({
-    private: true, type: 'module', packageManager: manifest.packageManager,
+    private: true, type: 'module',
     dependencies: { 'up-nuxt': 'file:./up-nuxt.tgz', nuxt, vue },
   }))
   await writeFile(join(cwd, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }))
   for (const dir of ['app', 'features']) {
-    await cp(join(project, 'playground', dir), join(cwd, dir), { recursive: true })
+    await cp(join(project, '../../playgrounds/main', dir), join(cwd, dir), { recursive: true })
   }
   await writeFile(join(cwd, 'nuxt.config.ts'), `export default defineNuxtConfig({
     modules: ['up-nuxt'],
@@ -42,10 +44,10 @@ try {
     telemetry: false,
     nitro: { preset: 'node-listener' },
   })`)
-  run(['install', '--ignore-scripts', '--offline'])
+  run(['install', '--ignore-scripts', '--prefer-offline'])
   await cp(join(project, 'test/unit/options.ts'), join(cwd, 'options.ts'))
   execFileSync(process.execPath, [
-    join(project, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit', '--skipLibCheck',
+    join(project, '../../node_modules/typescript/bin/tsc'), '--strict', '--noEmit', '--skipLibCheck',
     '--module', 'NodeNext', '--target', 'ES2024', 'options.ts',
   ], { cwd, stdio: 'inherit' })
   run(['exec', 'nuxt', 'build'])

@@ -27,7 +27,6 @@ export interface ModuleOptions {
 const module: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
   name: 'features',
   configKey: 'feature',
-  meta: { compatibility: { nuxt: '^4.6.4' } },
   defaults: {
     components: { autoImport: true, prefix: true },
     composables: { autoImport: false },

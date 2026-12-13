@@ -1,4 +1,4 @@
-import { NUXT_DEVTOOLS_GROUP_ID, onDevtoolsReady } from '@nuxt/devtools-kit'
+import { NUXT_DEVTOOLS_GROUP_ID, onDevtoolsReady } from '@up-nuxt/kit/devtools'
 import type { Nuxt } from '@up-nuxt/kit'
 
 export function registerDevtools(route: string, nuxt: Nuxt): (count: number) => void {

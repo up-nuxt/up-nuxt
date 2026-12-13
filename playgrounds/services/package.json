@@ -1,0 +1,15 @@
+{
+  "name": "@up-nuxt/services-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "typecheck": "nuxt typecheck"
+  },
+  "dependencies": {
+    "@up-nuxt/services": "workspace:*",
+    "nuxt": "catalog:",
+    "vue": "catalog:"
+  }
+}

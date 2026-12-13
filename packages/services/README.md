@@ -199,26 +199,13 @@ Wrap unconstrained generic factories in a concrete synchronous factory to preser
 
 ## Development
 
-Use pnpm 12.26.0. This checkout links to `../kit` for local development.
-Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
-The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
-Kit and Schema at build time and requires Nuxt ^4.7.1.
-
-Use Node.js 24.15+ within the Node 24 line, or Node 26.
+Run these commands from the workspace root with pnpm 12.26.0.
 
 ```sh
-pnpm install
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm test:types
+pnpm install --frozen-lockfile
 pnpm build
-pnpm test:package
-pnpm test:nuxt
-pnpm test:nuxt:strict
-pnpm typecheck:playground
-pnpm build:playground
-pnpm dev
+pnpm --filter @up-nuxt/services test
+pnpm dev:services
 ```
 
 The playground demonstrates shared App state across routes, two component-owned scores, a browser-only countdown, the Nitro counter at `/api/counter` and owned processors at `/api/processing`. The integration suite looks for a system Chromium installation or uses the executable set in `SERVICES_BROWSER`. Use `pnpm test:nuxt:strict` for CI and release validation. It fails when Chromium is unavailable, while the local `pnpm test:nuxt` reports a skip. Restart the development server after structural changes to the registry. Live replacement of initialized service instances and Nitro request scopes are deferred.

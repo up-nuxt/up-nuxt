@@ -38,7 +38,7 @@ function run(command, { mode = '', failure, env } = {}) {
 }
 
 function checkTypeProject(name, failure) {
-  const compiler = join(project, 'node_modules/typescript/bin/tsc')
+  const compiler = join(project, '../../node_modules/typescript/bin/tsc')
   const output = spawnSync(process.execPath, [compiler, '--noEmit', '-p', `.nuxt/tsconfig.${name}.json`], {
     cwd: consumer,
     encoding: 'utf8',
@@ -85,7 +85,8 @@ try {
   }
   await symlink(join(project, 'node_modules/@up-nuxt/kit'), join(modules, '@up-nuxt/kit'), 'junction')
   for (const name of ['nuxt', 'vue', 'vue-tsc', 'typescript']) {
-    await symlink(join(project, 'node_modules', name), join(modules, name), 'junction')
+    const base = name === 'nuxt' || name === 'vue' ? project : resolve(project, '../..')
+    await symlink(join(base, 'node_modules', name), join(modules, name), 'junction')
   }
   const requireNuxt = createRequire(join(await realpath(join(project, 'node_modules/nuxt')), 'package.json'))
   // Generated Nuxt declarations import the host's schema directly.

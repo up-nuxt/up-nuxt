@@ -1,4 +1,5 @@
 import { defineUpNuxtModule, useUpNuxt, type NuxtModule } from '@up-nuxt/kit'
+export { NUXT_DEVTOOLS_GROUP_ID, onDevtoolsReady } from '@up-nuxt/kit/devtools'
 import type { FeatureScopeSource } from '@up-nuxt/kit/contracts'
 
 declare module '@up-nuxt/kit/contracts' {

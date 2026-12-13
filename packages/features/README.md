@@ -70,9 +70,11 @@ A feature is available when its own flag and all bound ancestor flags pass. Unav
 
 ## Development
 
-Use pnpm 12.26.0. This checkout links to `../kit` for local development.
-Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
-The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
-Kit and Schema at build time and requires Nuxt ^4.7.1.
+Run these commands from the workspace root with pnpm 12.26.0.
 
-Run `pnpm install` to set up the repository, `pnpm dev` to start the playground, and `pnpm test` to run the tests.
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @up-nuxt/features test
+pnpm dev:features
+```

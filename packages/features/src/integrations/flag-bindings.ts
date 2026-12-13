@@ -35,6 +35,7 @@ export function readFlagBindings(value: unknown): ReadonlyMap<string, FlagBindin
         reject(`${label} contains unknown field ${JSON.stringify(field)}`)
     }
     const { key, defaultValue = false } = entry
+    // oxlint-disable-next-line no-control-regex -- Flag keys must reject ASCII control characters.
     if (typeof key !== 'string' || !key || key !== key.trim() || /[\x00-\x1f\x7f]/.test(key))
       reject(`${label}.key must be a nonempty flag key without surrounding whitespace or control characters`)
     if (typeof defaultValue !== 'boolean') reject(`${label}.defaultValue must be a boolean`)

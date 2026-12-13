@@ -155,26 +155,16 @@ See [architecture](./docs/architecture.md) for implementation details and the
 
 ## Development
 
-Use pnpm 12.26.0. This checkout links to `../kit` for local development.
-Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
-The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
-Kit and Schema at build time and requires Nuxt ^4.7.1.
+Run these commands from the workspace root with pnpm 12.26.0.
 
-Use Node.js 24.15+ within the 24.x series or Node 26.
-
-```bash
-pnpm install
-pnpm dev
-pnpm fmt:check
-pnpm lint
-pnpm test:types
-pnpm test
-pnpm test:stress
-pnpm prepack
-pnpm dev:build
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @up-nuxt/states test
+pnpm dev:states
 ```
 
-Install Chromium for browser tests with `pnpm exec playwright-core install chromium`.
+Install Chromium with `pnpm exec playwright-core install chromium` before running browser tests.
 
 ## License
 

@@ -246,6 +246,7 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
         const then = value.then
         if (typeof then === 'function') {
           // Observe an already-started rejection without reading a custom then getter twice.
+          // oxlint-disable-next-line unicorn/no-thenable -- Preserve the original receiver of the captured method.
           void Promise.resolve({ then: then.bind(value) }).catch(() => {})
           throw new TypeError(`Service "${label}" must use a synchronous factory.`)
         }

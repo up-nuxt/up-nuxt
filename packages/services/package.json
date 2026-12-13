@@ -5,10 +5,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/up-nuxt/services.git"
+    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
+    "directory": "packages/services"
   },
   "type": "module",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/module.mjs",
   "exports": {
     ".": {
@@ -22,38 +25,33 @@
   },
   "scripts": {
     "build": "nuxt-module-build build",
-    "build:playground": "nuxt build playground",
-    "dev": "pnpm build && nuxt dev playground",
-    "lint": "eslint .",
     "prepack": "pnpm build",
     "test": "vitest run",
     "test:nuxt": "node test/nuxt/discovery.mjs",
     "test:nuxt:strict": "node test/nuxt/discovery.mjs --require-browser",
     "test:package": "node test/package/exports.mjs && tsc --strict --skipLibCheck --noEmit --target ES2024 --module NodeNext test/package/consumer.mts",
     "test:types": "tsc --noEmit -p test/types/tsconfig.json",
-    "typecheck": "tsc --noEmit",
-    "typecheck:playground": "nuxt typecheck playground"
+    "typecheck": "tsc --noEmit && pnpm test:types"
   },
   "dependencies": {
-    "@up-nuxt/kit": "0.1.0"
+    "@up-nuxt/kit": "workspace:^"
   },
   "peerDependencies": {
     "nuxt": "^4.7.1",
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@nuxt/eslint-config": "1.17.0",
-    "@nuxt/module-builder": "1.0.4",
-    "@types/node": "24.19.2",
-    "eslint": "10.16.0",
-    "nuxt": "4.7.1",
-    "typescript": "5.9.3",
-    "vitest": "5.1.2",
-    "vue": "3.5.47",
-    "vue-tsc": "3.4.1"
+    "nuxt": "catalog:",
+    "vue": "catalog:"
   },
   "engines": {
     "node": "^24.15.0 || ^26.0.0"
   },
-  "packageManager": "pnpm@12.26.0"
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/services",
+  "bugs": {
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

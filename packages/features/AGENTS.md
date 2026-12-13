@@ -1,6 +1,6 @@
 # Engineering rules
 
-This is the independent `up-nuxt/features` repository, published as `@up-nuxt/features`.
+This is the Features workspace package, published as `@up-nuxt/features`.
 
 - Read `docs/architecture.md` before changing discovery, identities, root resolution, or registry merging.
 - Keep `src/core` independent of Nuxt, Nitro, Vue, and OpenFeature. Integrations consume its registry.
@@ -17,4 +17,3 @@ This is the independent `up-nuxt/features` repository, published as `@up-nuxt/fe
 - Discuss changes to public configuration and identity conventions before implementing them.
 - Keep work within the requested milestone. Milestone 2.4 adds opt-in Nitro registration from Server scopes. Keep flag evaluation outside this scope.
 - Validate changes with the relevant package scripts and report only checks actually executed.
-- The sibling `nuxt-state` repository is a read-only tooling reference.

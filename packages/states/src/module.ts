@@ -12,17 +12,11 @@ import {
   hasNuxtCompatibility,
   type NuxtModule,
 } from '@up-nuxt/kit'
-import { registerDevtools } from './devtools/register'
 
 export type ModuleOptions = Record<string, never>
 
 const states: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
   name: 'states',
-  meta: {
-    compatibility: {
-      nuxt: '^4.0.0',
-    },
-  },
   defaults: {},
   async setup(_options, nuxt) {
     const resolver = createResolver(import.meta.url)
@@ -52,6 +46,7 @@ const states: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
     const stateDirectories = layers.map((layer) => resolver.resolve(layer.app, 'states'))
 
     if (devtoolsEnabled && (await hasNuxtCompatibility({ nuxt: '>=4.6.0' }, nuxt))) {
+      const { registerDevtools } = await import('./devtools/register')
       const devtoolsRoute = '/__nuxt_state_devtools__/'
       let knownStates: Array<{ name: string; source: string; origin: string }> = []
       const updateDockBadge = registerDevtools(devtoolsRoute, nuxt)

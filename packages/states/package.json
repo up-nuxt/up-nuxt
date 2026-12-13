@@ -9,15 +9,16 @@
     "state",
     "vue"
   ],
-  "homepage": "https://github.com/up-nuxt/states#readme",
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/states",
   "bugs": {
-    "url": "https://github.com/up-nuxt/states/issues"
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
   },
   "license": "MIT",
   "author": "Navid Talebian",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/up-nuxt/states.git"
+    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
+    "directory": "packages/states"
   },
   "files": [
     "dist"
@@ -43,50 +44,32 @@
   "scripts": {
     "bench:restore": "node benchmarks/state-restore/run.mjs",
     "bench:bundle-size": "pnpm run prepack && node benchmarks/bundle-size/run.mjs",
-    "prepack": "nuxt-module-build build",
-    "dev": "pnpm dev:prepare && nuxt dev playground",
-    "dev:build": "nuxt build playground",
-    "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
+    "prepack": "pnpm build",
     "test": "vitest run",
     "test:browser": "vitest run test/browser",
     "test:stress": "vitest run --config vitest.stress.config.ts",
-    "check": "pnpm run fmt:check && pnpm run lint",
     "test:watch": "vitest",
-    "test:types": "nuxt-module-build prepare && nuxt-module-build build && vue-tsc --noEmit && nuxt prepare playground && pnpm --dir playground exec vue-tsc --noEmit"
+    "test:types": "pnpm typecheck",
+    "build": "nuxt-module-build prepare && nuxt-module-build build",
+    "typecheck": "nuxt-module-build prepare && vue-tsc --noEmit"
   },
   "dependencies": {
-    "@nuxt/devtools-kit": "^4.2.0",
-    "@up-nuxt/kit": "0.1.0"
+    "@up-nuxt/kit": "workspace:^"
   },
   "devDependencies": {
-    "@nuxt/devtools": "^4.2.0",
-    "@nuxt/eslint-config": "^1.17.0",
-    "@nuxt/module-builder": "^1.0.4",
-    "@nuxt/test-utils": "^4.4.0",
+    "@nuxt/devtools": "catalog:",
+    "@nuxt/test-utils": "4.4.0",
     "@pinia/nuxt": "1.0.3",
-    "@types/node": "^24.19.2",
-    "changelogen": "^0.6.2",
-    "happy-dom": "^21.0.4",
-    "nuxt": "4.7.1",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
+    "happy-dom": "21.0.4",
+    "nuxt": "catalog:",
     "pinia": "4.1.0",
-    "playwright-core": "^1.65.1",
-    "typescript": "6.0.3",
-    "vitest": "^5.1.0",
-    "vue": "3.5.47",
-    "vue-tsc": "^3.3.14"
+    "vue": "catalog:"
   },
   "peerDependencies": {
-    "nuxt": "^4.0.0",
+    "nuxt": "^4.7.1",
     "vue": "^3.5.0"
   },
   "engines": {
-    "node": "^24.0.0 || ^26.0.0"
-  },
-  "packageManager": "pnpm@12.26.0"
+    "node": "^24.15.0 || ^26.0.0"
+  }
 }

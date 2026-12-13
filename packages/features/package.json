@@ -2,14 +2,15 @@
   "name": "@up-nuxt/features",
   "version": "0.1.1",
   "description": "Feature discovery and organization for Nuxt.",
-  "homepage": "https://github.com/up-nuxt/features#readme",
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/features",
   "bugs": {
-    "url": "https://github.com/up-nuxt/features/issues"
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/up-nuxt/features.git"
+    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
+    "directory": "packages/features"
   },
   "files": [
     "dist"
@@ -32,34 +33,31 @@
     "access": "public"
   },
   "scripts": {
-    "dev": "pnpm dev:prepare && nuxt dev playground",
-    "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
-    "prepack": "nuxt-module-build build",
+    "prepack": "pnpm build",
     "test": "vitest run",
     "test:package": "node test/package-consumer.mjs",
     "test:types": "tsc --noEmit",
-    "check:playground": "nuxt build playground"
+    "build": "nuxt-module-build build",
+    "typecheck": "pnpm test:types"
   },
   "dependencies": {
-    "@up-nuxt/kit": "0.1.0"
+    "@up-nuxt/kit": "workspace:^"
   },
   "peerDependencies": {
-    "nuxt": "^4.6.4",
+    "nuxt": "^4.7.1",
     "@openfeature/server-sdk": "^1.23.0"
   },
   "peerDependenciesMeta": {
-    "@openfeature/server-sdk": { "optional": true }
+    "@openfeature/server-sdk": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@nuxt/module-builder": "1.0.4",
     "@openfeature/server-sdk": "1.23.0",
-    "@types/node": "^24.19.2",
-    "nuxt": "4.7.1",
-    "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "nuxt": "catalog:",
+    "vue": "catalog:"
   },
   "engines": {
-    "node": "^24.0.0 || ^26.0.0"
-  },
-  "packageManager": "pnpm@12.26.0"
+    "node": "^24.15.0 || ^26.0.0"
+  }
 }

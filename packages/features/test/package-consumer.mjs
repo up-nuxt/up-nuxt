@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 const project = fileURLToPath(new URL('..', import.meta.url))
 const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))
-const lockfile = await readFile(join(project, 'pnpm-lock.yaml'), 'utf8')
+const nuxtVersion = JSON.parse(await readFile(join(project, 'node_modules/nuxt/package.json'), 'utf8')).version
 const temporary = await mkdtemp(join(tmpdir(), 'up-nuxt-features-package-'))
 
 async function write(root, path, contents) {
@@ -24,48 +24,20 @@ async function write(root, path, contents) {
 async function verifyConsumer(tarball, enabled, storeDir) {
   const root = join(temporary, enabled ? 'with-sdk' : 'without-sdk')
   // Resolve the unpublished Kit from its distributable files in the isolated consumer.
-  await write(root, 'pnpm-workspace.yaml', "overrides:\n  '@up-nuxt/kit': file:../kit\n")
+  await write(root, 'pnpm-workspace.yaml', "overrides:\n  '@up-nuxt/kit': file:../kit.tgz\n")
   await write(root, 'package.json', JSON.stringify({
     name: enabled ? 'features-with-sdk' : 'features-without-sdk',
     private: true,
     type: 'module',
-    packageManager: manifest.packageManager,
     dependencies: {
       [manifest.name]: `file:${tarball}`,
-      nuxt: manifest.devDependencies.nuxt,
+      nuxt: nuxtVersion,
       ...(enabled ? { '@openfeature/server-sdk': manifest.devDependencies['@openfeature/server-sdk'], h3: '1.15.11' } : {}),
     },
   }))
 
-  // Seed Nuxt's graph with the same versions as the repository. pnpm still installs
-  // and resolves the packed module as an independent consumer dependency.
-  // pnpm 12 puts the package manager in a separate YAML document.
-  const importer = lockfile.lastIndexOf('importers:')
-  const packages = lockfile.indexOf('\npackages:', importer)
-  assert.ok(importer >= 0 && packages > importer)
-  const locked = lockfile.slice(importer, packages).split('\n')
-  const dependency = (name) => {
-    const index = locked.indexOf(`      ${name}:`)
-    assert.ok(index >= 0, `Missing ${name} in repository lockfile`)
-    return locked.slice(index, index + 3).join('\n')
-  }
-  const pins = [dependency('nuxt')]
-  if (enabled) pins.push(dependency("'@openfeature/server-sdk'"), '      h3:\n        specifier: 1.15.11\n        version: 1.15.11')
-  let packageEntries = lockfile.slice(packages)
-  if (!enabled) {
-    packageEntries = packageEntries.replace(
-      /\n  '@openfeature\/(?:core|server-sdk)@[^\n]*:\n(?:    [^\n]*\n|\n)*/g,
-      '',
-    )
-  }
-  await write(root, 'pnpm-lock.yaml', [
-    lockfile.slice(0, importer).replace('link:../kit', 'file:../kit'),
-    'importers:\n\n  .:\n    dependencies:\n',
-    pins.join('\n') + '\n',
-    packageEntries,
-  ].join(''))
   await run('pnpm', [
-    'install', '--offline', '--no-frozen-lockfile', '--ignore-scripts',
+    'install', '--prefer-offline', '--no-frozen-lockfile', '--ignore-scripts',
     '--store-dir', storeDir,
   ], { cwd: root, timeout: 60_000 })
   const consumer = createRequire(join(root, 'package.json'))
@@ -124,7 +96,7 @@ const context: FeatureEvaluationContextResolver<H3Event> = event => ({ targeting
 await isFeatureEnabled(event, 'shop', { context: await context(event) })` : ''}
 `)
   await run(process.execPath, [
-    join(project, 'node_modules/typescript/lib/tsc.js'),
+    join(project, '../../node_modules/typescript/lib/tsc.js'),
     '--noEmit', '--strict', '--skipLibCheck', '--module', 'NodeNext', 'consumer-types.ts',
   ], { cwd: root })
   await run('pnpm', ['exec', 'nuxt', 'build'], { cwd: root, maxBuffer: 4 * 1024 * 1024 })
@@ -149,15 +121,13 @@ await isFeatureEnabled(event, 'shop', { context: await context(event) })` : ''}
 }
 
 try {
-  for (const file of ['package.json', 'dist']) {
-    await cp(join(project, 'node_modules/@up-nuxt/kit', file), join(temporary, 'kit', file), { recursive: true })
-  }
+  await run('pnpm', ['pack', '--out', join(temporary, 'kit.tgz')], { cwd: join(project, '../kit') })
   // A temporary consumer can be on another volume and get a different default store.
   const { stdout: storePath } = await run('pnpm', ['store', 'path'], { cwd: project })
   const storeDir = dirname(storePath.trim())
   await run('pnpm', ['pack', '--pack-destination', temporary], { cwd: project })
   const files = await readdir(temporary)
-  const archive = files.find((name) => name.endsWith('.tgz'))
+  const archive = files.find((name) => name !== 'kit.tgz' && name.endsWith('.tgz'))
   assert.ok(archive)
   for (const enabled of [false, true]) await verifyConsumer(join(temporary, archive), enabled, storeDir)
 } catch (error) {

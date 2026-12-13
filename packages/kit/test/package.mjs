@@ -14,11 +14,11 @@ try {
   execFileSync('tar', ['-xzf', join(cwd, archive), '--strip-components=1', '-C', kit])
   const pkg = JSON.parse(await readFile(join(kit, 'package.json'), 'utf8'))
   assert.equal(pkg.name, '@up-nuxt/kit')
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@nuxt/kit', '@nuxt/schema'])
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@nuxt/devtools-kit', '@nuxt/kit', '@nuxt/schema'])
   await writeFile(join(cwd, 'package.json'), JSON.stringify({ type: 'module', private: true }))
   await cp(join(root, 'test/types/consumer.ts'), join(cwd, 'consumer.ts'))
   execFileSync(process.execPath, [
-    join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
+    join(root, '../../node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
     '--skipLibCheck', '--module', 'NodeNext', '--target', 'ES2024', 'consumer.ts',
   ], { cwd, stdio: 'inherit' })
   await cp(join(root, 'test/fixtures'), join(cwd, 'app-fixture'), {

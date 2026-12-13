@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { addNitroPlugin, addServerHandler, addVitePlugin } from '@up-nuxt/kit'
 import type { Nuxt, NuxtHooks } from '@up-nuxt/kit'
 import type { FeatureDefinition, FeatureRegistry } from '../core/types.js'

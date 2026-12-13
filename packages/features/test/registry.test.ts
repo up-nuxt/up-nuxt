@@ -291,6 +291,7 @@ it('has deterministic ordering even when sources have the same logical root role
 it('exposes read-only snapshot types', () => {
   const snapshot = registry(buildRegistry([declaration('shop')]))
   // Checked by tsc; keep mutation attempts unreachable at runtime.
+  // oxlint-disable-next-line no-constant-condition
   if (false) {
     // @ts-expect-error Registry arrays are read-only.
     snapshot.features.push(snapshot.features[0]!)

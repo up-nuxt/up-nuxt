@@ -1,13 +1,11 @@
 {
+  "extends": "../../tooling/typescript/base.json",
   "compilerOptions": {
-    "target": "ES2024",
-    "module": "NodeNext",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
-    "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "types": ["node"]
+    "verbatimModuleSyntax": true
   },
-  "include": ["src/**/*.ts", "test/types/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/types/**/*.ts"
+  ]
 }

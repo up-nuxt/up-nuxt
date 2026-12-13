@@ -11,28 +11,28 @@ public API or SSR guarantees.
 
 ## Setup
 
-Use Node.js 24 or 26 and pnpm:
+Follow the [workspace setup](../../CONTRIBUTING.md) and run these commands from the root.
 
 ```bash
 pnpm install
-pnpm fmt:check
-pnpm dev
+pnpm build
+pnpm format:check
+pnpm dev:states
 ```
 
 Before opening a pull request, run:
 
 ```bash
 pnpm lint
-pnpm test:types
+pnpm typecheck
 pnpm test
-pnpm prepack
-pnpm dev:build
+pnpm build:playgrounds
 ```
 
 Before a release, also run the optional deterministic 200-request isolation stress test:
 
 ```bash
-pnpm test:stress
+pnpm --filter @up-nuxt/states test:stress
 ```
 
 The full test command includes real Chromium hydration coverage. Install its browser locally

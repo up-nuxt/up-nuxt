@@ -1,12 +1,12 @@
 # Feature architecture and integrations
 
-Repository: `up-nuxt/features`. Package: `@up-nuxt/features`. Configuration key: `feature`. This contract replaces the previous unpublished convention.
+The `@up-nuxt/features` package lives in `packages/features` and uses the `feature` configuration key. This contract replaces the previous unpublished convention.
 
 ## Scope and verified versions
 
 Milestones 2.1–2.4 integrate component directories, opt-in composable imports, opt-in Feature Pages, native Route Group membership, and opt-in Nitro resources. Milestone 3.1 adds opt-in OpenFeature bindings and server-side availability. Feature discovery across Layers and complete feature-discovery HMR are future work. Core remains independently testable without Nuxt.
 
-The development app pins Nuxt 4.7.1. `@up-nuxt/kit@0.1.0` supplies Kit and Schema 4.7.1. The module retains its `^4.6.4` metadata, but the shared Kit peer requires Nuxt `^4.7.1`. The current integration suite runs on Nuxt 4.7.1 with Nitro 2.14.0. The playground consumes root dependencies and the built module, with no separate dependency manifest. Nuxt 4.5.2 compatibility is not claimed and would require independent verification. Node 24 or 26 and TypeScript 6 are configured; local checks use Node 24.
+The development app pins Nuxt 4.7.1. `@up-nuxt/kit@0.1.0` supplies Kit and Schema 4.7.1. The module retains its `^4.6.4` metadata, but the shared Kit peer requires Nuxt `^4.7.1`. The current integration suite runs on Nuxt 4.7.1 with Nitro 2.14.0. The playground in `playgrounds/features` uses the built module through a workspace dependency. Nuxt 4.5.2 compatibility is not claimed and would require independent verification. Node 24 or 26 and TypeScript 5.9 are configured; local checks use Node 24.
 
 ## Declaration locations and runtime layouts
 

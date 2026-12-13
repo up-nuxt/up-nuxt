@@ -99,15 +99,19 @@ Use `up.logger` for ordinary messages, `up.warn({ code, message, paths })` for
 a recorded warning and `up.fail({ code, message })` for a fatal diagnostic.
 `UpNuxtError.diagnostic` includes the owner, severity and optional feature ID.
 
+## DevTools
+
+Import `onDevtoolsReady` and `NUXT_DEVTOOLS_GROUP_ID` from
+`@up-nuxt/kit/devtools` inside the enabled inspector path. The default
+entry stays independent of DevTools. Module Builder is shared at the
+workspace root and only runs during development and packaging.
+
 ## Development
+
+Run these commands from the workspace root with pnpm 12.26.0.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm test
-pnpm test:package
+pnpm build
+pnpm --filter @up-nuxt/kit test
 ```
-
-The test suite compiles the library, type-checks a public API consumer and loads
-real Nuxt fixtures. The package check extracts a fresh archive into a temporary
-consumer under this checkout and uses the installed toolchain and dependencies.
-No sibling projects are needed.

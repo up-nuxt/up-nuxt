@@ -63,36 +63,18 @@ to keep the general feature root.
 
 ## Develop locally
 
-Use pnpm 12.26.0. Local overrides link four sibling repositories. Build
-`../kit` first, then `../features`, `../nuxt-state` and `../services`.
-Each repository manages its own dependencies and lockfile. The package
-manifest pins versions for consumers.
-
-The three modules register through `defineUpNuxtModule`. This package uses
-Kit's re-export of `defineNuxtModule` to preserve the unscoped name `up-nuxt`.
-Kit supplies build tooling only. Applications continue to supply Vue.
-
-`pnpm test:package` rebuilds and packs all five checkouts. It installs the
-archives in a temporary app using the local pnpm cache, checks the public
-types and verifies the generated imports in a production build.
+Run these commands from the workspace root with pnpm 12.26.0.
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter up-nuxt test
 pnpm dev
 ```
 
 The playground renders two instances of a discovered feature component.
 Click either counter to update both. The state lives in `app/states` and a
 service formats the label.
-
-```sh
-pnpm typecheck
-pnpm test
-pnpm typecheck:playground
-pnpm build:playground
-pnpm test:package
-pnpm pack
-```
 
 ## Register another module
 

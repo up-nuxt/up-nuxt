@@ -1,5 +1,5 @@
 export default defineNuxtConfig({
-  modules: ['../dist/module.mjs'],
+  modules: ['@up-nuxt/features'],
   compatibilityDate: '2026-11-17',
   feature: {
     composables: { autoImport: true },

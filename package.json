@@ -1,0 +1,40 @@
+{
+  "name": "up-nuxt-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @up-nuxt/playground dev",
+    "dev:features": "pnpm --filter @up-nuxt/features-playground dev",
+    "dev:services": "pnpm --filter @up-nuxt/services-playground dev",
+    "dev:states": "pnpm --filter @up-nuxt/states-playground dev",
+    "build": "pnpm --filter './packages/*' -r run build",
+    "build:playgrounds": "pnpm --filter './playgrounds/*' -r run build",
+    "test": "pnpm --filter './packages/*' -r --workspace-concurrency=1 run test",
+    "test:nuxt": "pnpm --filter @up-nuxt/services test:nuxt:strict",
+    "test:package": "pnpm --filter './packages/*' -r --workspace-concurrency=1 run test:package",
+    "typecheck": "pnpm --filter './packages/*' -r run typecheck",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "changeset": "changeset",
+    "version:packages": "changeset version && pnpm install --lockfile-only",
+    "release": "pnpm build && changeset publish",
+    "typecheck:playgrounds": "pnpm --filter './playgrounds/*' -r run typecheck",
+    "check": "pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && pnpm test:nuxt && pnpm test:package && pnpm typecheck:playgrounds && pnpm build:playgrounds"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.29.0",
+    "@nuxt/module-builder": "catalog:",
+    "@types/node": "24.19.2",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "playwright-core": "1.65.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

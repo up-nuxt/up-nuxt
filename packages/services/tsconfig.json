@@ -1,12 +1,12 @@
 {
+  "extends": "../../tooling/typescript/base.json",
   "compilerOptions": {
-    "target": "ES2024",
-    "module": "NodeNext",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "types": ["node"]
+    "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/unit/**/*.ts", "vitest.config.ts", "build.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/unit/**/*.ts",
+    "vitest.config.ts",
+    "build.config.ts"
+  ]
 }
