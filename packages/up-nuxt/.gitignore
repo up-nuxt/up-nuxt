@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.nuxt/
+.output/
+.data/
+.env
+.DS_Store
+.local/
+coverage/
+*.log
+*.tgz
