@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { browserExecutable, verifyAppBrowser } from './app-browser.mjs'
+import { verifyAppBrowser } from './app-browser.mjs'
 import { startServer } from './runtime.mjs'
 
-export async function verifyNuxtApp(consumer) {
+export async function verifyNuxtApp(consumer, browser) {
   const server = await startServer(consumer)
   try {
     async function html(path, status = 200) {
@@ -52,9 +52,8 @@ export async function verifyNuxtApp(consumer) {
       assert.match(server.stdout, new RegExp(`APP_FIXTURE:owned-cleaned:${token}[\\s\\S]*APP_FIXTURE:shared-cleaned:${token}`))
     }
 
-    const browser = await browserExecutable()
     if (browser) await verifyAppBrowser(browser, server.url)
-    else console.log('Chromium unavailable. Set SERVICES_BROWSER to exercise the browser fixture.')
+    else console.log('Chromium browser tests skipped. Set SERVICES_BROWSER to run them.')
     console.log('Nuxt App SSR request isolation, error pages, redirect and disconnect cleanup passed.')
   }
   finally {

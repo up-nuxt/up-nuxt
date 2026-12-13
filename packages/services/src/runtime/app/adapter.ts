@@ -1,4 +1,4 @@
-import { effectScope, getCurrentScope, onScopeDispose } from 'vue'
+import { effect, effectScope, getCurrentScope } from 'vue'
 import type { App, EffectScope } from 'vue'
 import { createServiceContainer } from '../core/container.js'
 import type { Definition } from '../core/definition.js'
@@ -82,7 +82,8 @@ export function createAppService(getApp: GetApp, id: string, args: unknown[]): u
   return container.createScoped(id, args, owner?.active && owner !== app._scope
     ? (dispose) => {
         if (!owner.active) throw new Error('The Vue Effect Scope stopped during service initialization.')
-        owner.run(() => onScopeDispose(dispose))
+        // Vue stops owner effects before running native scope cleanup callbacks.
+        owner.run(() => effect(() => {}, { onStop: dispose }))
       }
     : undefined)
 }

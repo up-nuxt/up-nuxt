@@ -10,15 +10,14 @@ interface Response {
 }
 interface Event {
   readonly node?: { readonly res?: Response }
-  [cleanupKey]?: {
+  [cleanupKey]?: true | {
     readonly apps: Set<Cleanup>
     close: () => Promise<void>
     closed: boolean
   }
 }
 
-function responseCleanup(event: Event) {
-  if (event[cleanupKey]) return event[cleanupKey]
+function createResponseCleanup(event: Event) {
   const apps = new Set<Cleanup>()
   const response = event.node?.res
   let pending: Promise<void> | undefined
@@ -54,20 +53,33 @@ function responseCleanup(event: Event) {
 
   const state = { apps, close, closed: false }
   event[cleanupKey] = state
-  if (response?.destroyed || response?.writableFinished) void close()
-  else {
-    response?.once?.('finish', finish)
-    response?.once?.('close', disconnect)
-  }
+  response?.once?.('finish', finish)
+  response?.once?.('close', disconnect)
   return state
 }
 
-export function bindSsrClose(event: object, close: Cleanup) {
-  const state = responseCleanup(event)
-  if (state.closed) void close()
-  else state.apps.add(close)
+function reportLateCleanup() {
+  try { console.error('[up-nuxt/services] Late SSR App cleanup failed.') }
+  catch { /* The diagnostic sink is unavailable. */ }
 }
 
-export function closeSsrApps(event: object) {
-  return responseCleanup(event).close()
+export function bindSsrClose(event: Event, close: Cleanup) {
+  const state = event[cleanupKey]
+  const closed = state === true || state?.closed
+  const response = closed ? undefined : event.node?.res
+  if (closed || response?.destroyed || response?.writableFinished) {
+    if (!state) event[cleanupKey] = true
+    // Close synchronously so the late App cannot start any service factories.
+    try { void close().catch(reportLateCleanup) }
+    catch { reportLateCleanup() }
+    return
+  }
+  const active = state ?? createResponseCleanup(event)
+  active.apps.add(close)
+}
+
+export function closeSsrApps(event: Event) {
+  const state = event[cleanupKey]
+  if (!state) event[cleanupKey] = true
+  else if (state !== true) return state.close()
 }
