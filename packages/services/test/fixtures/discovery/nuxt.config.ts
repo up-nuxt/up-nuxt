@@ -51,7 +51,11 @@ export default defineNuxtConfig({
         nuxt.hook('nitro:config', (config) => {
           if (!config.imports) return
           for (const entry of config.imports.imports ?? []) {
-            if (entry.from === '#up-nuxt/services/nitro' && isResolution(entry.name))
+            if (
+              entry?.from === '#up-nuxt/services/nitro' &&
+              typeof entry.name === 'string' &&
+              isResolution(entry.name)
+            )
               entry.dtsDisabled = true
           }
         })
