@@ -1,0 +1,41 @@
+{
+  "name": "@up-nuxt/kit",
+  "version": "0.1.0",
+  "description": "Shared build-time contracts and Nuxt module helpers for Up Nuxt.",
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts/index.d.ts",
+      "import": "./dist/contracts/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "pnpm build && tsc --noEmit",
+    "test": "pnpm typecheck && node --test test/*.test.mjs",
+    "test:package": "node test/package.mjs",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@nuxt/kit": "4.7.1",
+    "@nuxt/schema": "4.7.1"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "nuxt": "4.7.1",
+    "typescript": "5.9.3",
+    "vue": "3.5.47"
+  },
+  "engines": { "node": "^24.15.0 || ^26.0.0" },
+  "packageManager": "pnpm@12.26.0"
+}
