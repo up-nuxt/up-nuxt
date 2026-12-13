@@ -1,6 +1,7 @@
 import { computed, createSSRApp, effectScope, nextTick, onScopeDispose, reactive, ref, watch, watchEffect } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { createAppService, installAppServices, useAppService } from '../../src/runtime/app/adapter.js'
+import { bindSsrClose, closeSsrApps } from '../../src/runtime/app/response.js'
 import { defineService, onServiceDispose } from '../../src/runtime/index.js'
 
 function appHost() {
@@ -140,4 +141,73 @@ it('reports scope callback errors safely and drains resources through repeated s
   finally {
     report.mockRestore()
   }
+})
+
+it.each(['before', 'after'])('disposes independent services when an owner scope callback throws %s registration', async (position) => {
+  const host = appHost()
+  const owner = effectScope()
+  const otherOwner = effectScope()
+  const source = ref(0)
+  const observed = vi.fn()
+  const clean = vi.fn(async (_name: string) => {})
+  const fail = () => { throw new Error('Owner cleanup failed') }
+  const service = defineService((name: string) => {
+    effectScope().run(() => watch(source, () => observed(name), { flush: 'sync' }))
+    onServiceDispose(() => clean(name))
+    return 0
+  })
+  installAppServices(host.app, { service }, host.register)
+  owner.run(() => {
+    if (position === 'before') onScopeDispose(fail)
+    createAppService(() => host.app, 'service', ['first'])
+    createAppService(() => host.app, 'service', ['second'])
+    if (position === 'after') onScopeDispose(fail)
+  })
+  otherOwner.run(() => createAppService(() => host.app, 'service', ['other']))
+  expect(() => owner.stop()).toThrow('Owner cleanup failed')
+  source.value++
+  expect(observed.mock.calls).toEqual([['other']])
+  await host.close()
+  otherOwner.stop()
+  expect(clean.mock.calls.map(([name]) => name).sort()).toEqual(['first', 'other', 'second'])
+})
+
+it('recovers at App shutdown if an earlier watcher cleanup aborts the owner stop', async () => {
+  const host = appHost()
+  const owner = effectScope()
+  const observed = vi.fn()
+  const cleanup = vi.fn()
+  const source = ref(0)
+  const service = defineService(() => {
+    watch(source, observed, { flush: 'sync' })
+    onServiceDispose(cleanup)
+  })
+  installAppServices(host.app, { service }, host.register)
+  owner.run(() => {
+    watchEffect(onCleanup => onCleanup(() => { throw new Error('Watcher cleanup failed') }), { flush: 'sync' })
+    createAppService(() => host.app, 'service', [])
+  })
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(() => owner.stop()).toThrow('Watcher cleanup failed')
+    source.value++
+    expect(observed).toHaveBeenCalledOnce()
+    await host.close()
+    source.value++
+    expect(observed).toHaveBeenCalledOnce()
+    expect(cleanup).toHaveBeenCalledOnce()
+  }
+  finally {
+    warnings.mockRestore()
+  }
+})
+
+it('cannot initialize a newly attached SSR App after the response has ended', () => {
+  const host = appHost()
+  const factory = vi.fn(() => 'late')
+  const event = {}
+  closeSsrApps(event)
+  installAppServices(host.app, { late: defineService(factory) }, close => bindSsrClose(event, close))
+  expect(() => useAppService(() => host.app, 'late')).toThrow('disposed')
+  expect(factory).not.toHaveBeenCalled()
 })

@@ -139,6 +139,8 @@ createAudioPlaybackService(path: string, volume?: number, ...tags: string[]): {
 
 Its shared accessor is typed as `never` because `path` is required. The same restriction applies to keyed shared resolution. Named App accessors resolve against the active App registry and report unavailable services at runtime. The generic `#up-nuxt/services/app` entry accepts universal IDs. Use `#up-nuxt/services/app/client` or `#up-nuxt/services/app/server` for generic IDs specific to the browser or Nuxt SSR.
 
+The `/client` entry exports browser accessors and Vite resolves it only in the browser build. The `/server` entry exports SSR accessors and Vite resolves it only in the Nuxt SSR build. These checks apply in development, production and with auto-imports disabled. Both specifiers can appear in the same App TypeScript project, so plain TypeScript may accept an import that Vite rejects. In universal code, use a named accessor from the universal App entry behind an `import.meta.client` or `import.meta.server` guard. Use the Nitro entry for Nitro routes, middleware and plugins.
+
 ### Discovery and names
 
 - Nuxt Kit resolves the App source and server directories for the project and its normal Nuxt layers. Each directory's optional `services/` subtree is scanned recursively. Identical physical roots in the same scope are scanned once. Layers have equal priority for service conflicts. The module uses Nuxt's layer directories and `serverDir`, with no extra scanning of arbitrary Nitro `scanDirs` or Features directories.
@@ -148,11 +150,13 @@ Its shared accessor is typed as `never` because `path` is required. The same res
 - A configured source or server directory may resolve through an explicitly configured parent alias. The services directory itself and non-ignored symlinks below it are rejected. Repeated physical files, including hard links where the filesystem provides file identities, are rejected. Generated imports use escaped absolute paths with forward slashes. Spaces are supported. Paths with bundler query or fragment characters (`?` or `#`) and literal POSIX backslashes are rejected. Build output embeds resolved paths, so regenerate it after relocating the project.
 - Restart the development server after adding, removing or renaming service files, including changes to their environment suffix, or after introducing or fixing a naming collision.
 
+Future Features discovery needs to derive logical service IDs and accessor names from feature ancestry. Physical-root deduplication will need to preserve compatible aliases and diagnose registrations under incompatible feature prefixes, even when both point to the same directory.
+
 ### Generated artifacts and integration
 
 Each browser or SSR Nuxt App owns its own container. Nitro owns a separate container. The internal artifacts under `buildDir/services/` describe separate registries for the browser, Nuxt SSR and Nitro. The Nitro startup plugin runs before configured and scanned server plugins, including layer plugins. Use plugin callbacks for service access.
 
-Generated names are checked against Nuxt App and Nitro imports, including lower-priority registrations. App and Nitro can have identical service IDs with different result types. Nuxt's App type checker follows typed routes into Nitro source while also loading both sets of ambient declarations. For Nitro code pulled into that project, import overlapping names and generic accessors explicitly from `#up-nuxt/services/nitro` so TypeScript uses the intended registry. The explicit App entry likewise always uses App declarations.
+Generated names are checked against Nuxt App and Nitro imports, including lower-priority registrations. App and Nitro can have identical service IDs with different result types. Nuxt's App type checker follows typed routes into Nitro source while also loading both sets of ambient declarations. An implicit call can infer the wrong registry in a Nitro route or typecheck in Vue code with no corresponding runtime binding. Use explicit imports from `#up-nuxt/services/app` and `#up-nuxt/services/nitro` when you need a guaranteed type contract. Implicit resolution remains available while the ambient type issue is open.
 
 A service definition whose inferred result depends on generated accessor types can create a TypeScript inference cycle. Give the exported definition an explicit type, for example `ReturnType<typeof defineService<() => MyService>>`, or use an independently typed dependency. A factory return annotation alone can be insufficient.
 
@@ -164,9 +168,9 @@ A service definition whose inferred result depends on generated accessor types c
 
 ### App lifecycle
 
-- Every App service gets a detached Vue Effect Scope. When an owner ends, the adapter stops service effects immediately. Vue runs native scope callbacks during that stop. Service resource callbacks registered with `onServiceDispose()` then run in reverse registration order per service, with consumers before independently owned children. A shorter-lived owner's cleanup leaves shared dependencies available. Application shutdown waits for outstanding individual resource cleanup before draining shared resources.
+- Every App service gets a detached Vue Effect Scope. The owner stops independent services during its Vue effect-stop phase, before native owner scope callbacks. Service resource callbacks registered with `onServiceDispose()` then run in reverse registration order per service, with consumers before independently owned children. A shorter-lived owner's cleanup leaves shared dependencies available. Application shutdown waits for outstanding individual resource cleanup before draining shared resources.
 - A Vue unmount hook starts application cleanup. Vue does not await asynchronous callbacks from application unmount or scope stop. Browser refresh, tab closure and process termination can interrupt asynchronous cleanup.
-- Each SSR render App binds to the request lifecycle. Nitro's `afterResponse` awaits cleanup, including async service callbacks. The Node response finish and close events cover early responses, error paths and disconnects that bypass the normal hook. Cleanup starts only once. Render and before-response hooks can still use the App services while a response is being produced. After a response closes, late resolutions fail. Hosting that terminates the runtime or skips its response lifecycle can interrupt cleanup.
+- Each SSR render App binds to the request lifecycle. Nitro's `afterResponse` awaits cleanup, including async service callbacks. The Node response finish and close events cover early responses, error paths and disconnects that bypass the normal hook. Nitro-only responses record a closed marker. A late App starts closing synchronously before it can initialize services. Its cleanup completion is separate from the response's existing completion promise, and a late failure is reported without exposing its contents. Render and before-response hooks can still use App services while a response is being produced. Hosting that terminates the runtime or skips its response lifecycle can interrupt cleanup.
 - Browser hydration starts separate service instances. Use Nuxt's `useState()` for serializable state that should cross hydration. Service results, resources and scopes stay in their originating runtime.
 
 ## Errors, rollback, and shutdown
@@ -178,6 +182,8 @@ A service definition whose inferred result depends on generated accessor types c
 Nitro reports rollback cleanup failures as they occur through its `error` hook with the `up-nuxt/services` and `rollback` tags. The diagnostic includes the service ID. Raw initialization errors, cleanup errors and service values stay out of these diagnostics. A missing or failing hook falls back to one sanitized message on stderr. Successfully reported failures are released and omitted from shutdown aggregation. If both delivery paths fail, the core retains the failure for shutdown. Framework-independent containers without a reporter keep their previous behavior and surface rollback cleanup failures in the shutdown aggregate.
 
 App rollback and scope-disposal failures report a sanitized message with the service ID through `console.error`, with `console.warn` as a fallback if the first sink throws. Service resource cleanup and other service scopes still run when a native Vue scope callback throws. Within that Vue scope, a thrown native callback can abort Vue's remaining callbacks or nested scopes. Keep Vue's native scope callbacks synchronous and register asynchronous resource cleanup with `onServiceDispose()`.
+
+Vue can also abort the owner's effect-stop phase if an earlier watcher cleanup throws. In that case the App still tracks the independent service and disposes it at App shutdown. Keep owner watcher cleanups from throwing if resources must be released immediately on scope stop.
 
 The Node fixture covers successful SSR, render and plugin errors, separate error-page rendering, redirects and client disconnect. The prerender fixture inlines Nuxt's separately built renderer because the pinned Nuxt/Nitro pair can otherwise externalize it and fail to resolve `#internal/nuxt/paths`, including in bare Nuxt. Streaming SSR, island rendering and other deployment presets have not been verified by this fixture.
 
@@ -209,9 +215,10 @@ pnpm test:types
 pnpm build
 pnpm test:package
 pnpm test:nuxt
+pnpm test:nuxt:strict
 pnpm typecheck:playground
 pnpm build:playground
 pnpm dev
 ```
 
-The playground demonstrates shared App state across routes, two component-owned scores, a browser-only countdown, the Nitro counter at `/api/counter` and owned processors at `/api/processing`. The integration suite looks for a system Chromium installation or uses `SERVICES_BROWSER` if supplied. Restart the development server after structural changes to the registry. Live replacement of initialized service instances and Nitro request scopes are deferred. The core has no dependency on the other `@up-nuxt` modules.
+The playground demonstrates shared App state across routes, two component-owned scores, a browser-only countdown, the Nitro counter at `/api/counter` and owned processors at `/api/processing`. The integration suite looks for a system Chromium installation or uses the executable set in `SERVICES_BROWSER`. Use `pnpm test:nuxt:strict` for CI and release validation. It fails when Chromium is unavailable, while the local `pnpm test:nuxt` reports a skip. Restart the development server after structural changes to the registry. Live replacement of initialized service instances and Nitro request scopes are deferred.

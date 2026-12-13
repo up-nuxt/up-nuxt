@@ -78,12 +78,32 @@ const module: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
       write: true,
       getContents: () => `export * from '${appAccessorsId}'\n`,
     })
-    const appEntries = [appAccessorsId, `${appAccessorsId}/client`, `${appAccessorsId}/server`]
+    const appEntries = {
+      client: addTemplate({
+        filename: 'services/app-accessors.client.mjs',
+        write: true,
+        getContents: () => `export { ${accessorNames(registries.browser).join(', ')} } from './app-accessors.mjs'\n`,
+      }),
+      server: addTemplate({
+        filename: 'services/app-accessors.server.mjs',
+        write: true,
+        getContents: () => `export { ${accessorNames(registries.ssr).join(', ')} } from './app-accessors.mjs'\n`,
+      }),
+    }
     addVitePlugin({
       name: '@up-nuxt/services:app-accessors',
       enforce: 'pre',
       resolveId(id) {
-        if (appEntries.includes(id)) return appAccessors.dst
+        if (id === appAccessorsId) return appAccessors.dst
+        if (id === nitroAccessorsId) this.error(`Cannot resolve ${id} in Nuxt App code. This entry is for Nitro only.`)
+        const side = id === `${appAccessorsId}/client` ? 'client' : id === `${appAccessorsId}/server` ? 'server' : undefined
+        if (side) {
+          if (this.environment.config.consumer !== side) {
+            const allowed = side === 'client' ? 'browser' : 'Nuxt SSR'
+            this.error(`Cannot resolve ${id} in this environment. This entry is for ${allowed} builds only.`)
+          }
+          return appEntries[side].dst
+        }
       },
     })
     for (const mode of ['client', 'server'] as const) {
@@ -162,6 +182,15 @@ const module: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
     nuxt.hook('nitro:config', (config) => {
       // Configured plugins come before Nitro's scanned App and layer plugins.
       config.plugins = [plugin, ...(config.plugins ?? []).filter(path => path !== plugin)]
+      config.rollupConfig ??= {}
+      config.rollupConfig.plugins = [config.rollupConfig.plugins, {
+        name: '@up-nuxt/services:nitro-environment',
+        resolveId(id: string) {
+          if (id === appAccessorsId || id === `${appAccessorsId}/client` || id === `${appAccessorsId}/server`) {
+            throw new Error(`Cannot resolve ${id} in Nitro code. Use ${nitroAccessorsId}.`)
+          }
+        },
+      }].flat()
       // Kit's addServerImports initializes imports even when explicitly set to false.
       if (config.imports === false || config.imports?.autoImport === false) return
       config.imports ??= {}

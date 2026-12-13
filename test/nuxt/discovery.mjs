@@ -6,10 +6,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyNuxtApp } from './app.mjs'
-import { verifyExplicitRuntime, verifyNitroDevRestart, verifyNitroRuntime } from './runtime.mjs'
+import { browserExecutable } from './app-browser.mjs'
+import { startServer, verifyExplicitRuntime, verifyNitroDevRestart, verifyNitroRuntime } from './runtime.mjs'
 
 const project = fileURLToPath(new URL('../..', import.meta.url))
 const fixture = join(project, 'test/fixtures/discovery')
+const browser = await browserExecutable()
+if (process.argv.includes('--require-browser') && !browser) {
+  throw new Error('Chromium is required. Install Chromium or set SERVICES_BROWSER to an executable.')
+}
 const consumer = await mkdtemp(join(tmpdir(), 'services Nuxt fixture-'))
 const modules = join(consumer, 'node_modules')
 const installedPackage = join(modules, '@up-nuxt/services')
@@ -30,6 +35,22 @@ function run(command, { mode = '', failure, env } = {}) {
   }
   assert.equal(output.status, 0, output.stdout + output.stderr)
   return output.stdout + output.stderr
+}
+
+function checkTypeProject(name, failure) {
+  const compiler = join(project, 'node_modules/typescript/bin/tsc')
+  const output = spawnSync(process.execPath, [compiler, '--noEmit', '-p', `.nuxt/tsconfig.${name}.json`], {
+    cwd: consumer,
+    encoding: 'utf8',
+    timeout: 30_000,
+  })
+  if (output.error) throw output.error
+  const diagnostics = output.stdout + output.stderr
+  if (failure) {
+    assert.notEqual(output.status, 0)
+    assert.match(diagnostics, failure)
+  }
+  else assert.equal(output.status, 0, diagnostics)
 }
 
 async function sources(directory) {
@@ -88,6 +109,12 @@ try {
   assert.match(nitroSource, /backend\/services\/database\.ts/)
   assert.match(nitroSource, /layer-server\/services\/counter\.ts/)
   assert.doesNotMatch(nitroSource, /ui\/services|layer-app\/services/)
+  const browserEntry = await readFile(join(generated, 'app-accessors.client.mjs'), 'utf8')
+  const ssrEntry = await readFile(join(generated, 'app-accessors.server.mjs'), 'utf8')
+  assert.match(browserEntry, /createAudioPlaybackService/)
+  assert.doesNotMatch(browserEntry, /useRequestInfoService/)
+  assert.match(ssrEntry, /useRequestInfoService/)
+  assert.doesNotMatch(ssrEntry, /createAudioPlaybackService/)
 
   async function checkImports(disabled = false) {
     const app = await readFile(join(consumer, '.nuxt/types/imports.d.ts'), 'utf8')
@@ -141,7 +168,7 @@ try {
   assert.match(clientText, /FINGERPRINT_SERVICE_SENTINEL/)
   console.log('Production browser, SSR and Nitro bundle isolation passed.')
   await verifyNitroRuntime(consumer)
-  await verifyNuxtApp(consumer)
+  await verifyNuxtApp(consumer, browser)
   await verifyNitroDevRestart(consumer, nuxt)
   const prerenderLog = join(consumer, '.services-prerender.log')
   const prerenderOutput = run('build', { mode: 'prerender', env: { SERVICES_FIXTURE_LOG: prerenderLog } })
@@ -162,6 +189,94 @@ try {
       run('build', { failure: /(?:resolv(?:e|ing)|missing)[^\n]*#up-nuxt\/services\/nitro/i })
     })
   }
+  const wrongClient = 'ui/plugins/wrong-environment.client.ts'
+  const wrongServer = 'ui/plugins/wrong-environment.server.ts'
+  const wrongClientSource = [
+    "import { useService } from '#up-nuxt/services/app/server'",
+    "export default defineNuxtPlugin(() => { useService('request-info') })",
+  ].join('\n')
+  const wrongServerSource = [
+    "import { useService } from '#up-nuxt/services/app/client'",
+    "export default defineNuxtPlugin(() => { useService('fixture-counter') })",
+  ].join('\n')
+  for (const [path, content] of [[wrongClient, wrongClientSource], [wrongServer, wrongServerSource]]) {
+    await temporaryFixtureFile(path, content, () => {
+      // The ambient module specifiers exist in TypeScript. The Vite target enforces the boundary.
+      run('typecheck')
+      run('build', { failure: /Cannot resolve #up-nuxt\/services\/app\/(client|server) in this environment/ })
+    })
+  }
+  for (const [path, content] of [[wrongClient, wrongClientSource], [wrongServer, wrongServerSource]]) {
+    const source = `import { defineNuxtPlugin } from 'nuxt/app'\n${content}`
+    await temporaryFixtureFile(path.replace('ui/', 'explicit-ui/'), source, () => {
+      run('build', { mode: 'disabled-runtime', failure: /Cannot resolve #up-nuxt\/services\/app\/(client|server) in this environment/ })
+    })
+  }
+  await temporaryFixtureFile(wrongClient, wrongClientSource, async () => {
+    await temporaryFixtureFile(wrongServer, wrongServerSource, async () => {
+      const dev = await startServer(await realpath(consumer), { dev: nuxt })
+      try {
+        const ssr = await fetch(dev.url, { signal: AbortSignal.timeout(8000) })
+        assert.equal(ssr.status, 500)
+        assert.match(await ssr.text(), /Cannot resolve #up-nuxt\/services\/app\/client in this environment/)
+        // Nuxt asks Vite to transform its client plugins in the dev warmup.
+        await dev.waitForOutput(/Cannot resolve #up-nuxt\/services\/app\/server in this environment/)
+      }
+      finally {
+        const result = await dev.stop()
+        assert.equal(result.code, 0, result.stderr)
+      }
+    })
+  })
+  for (const entry of ['app', 'app/client', 'app/server']) {
+    await temporaryFixtureFile('backend/api/wrong-environment.get.ts', [
+      `import { useService } from '#up-nuxt/services/${entry}'`,
+      "export default defineEventHandler(() => useService('fixture-counter'))",
+    ].join('\n'), () => {
+      run('build', { failure: /Cannot resolve #up-nuxt\/services\/app(?:\/client|\/server)? in Nitro code/ })
+    })
+  }
+  console.log('Wrong App entry targets in production and dev, and cross-runtime imports, were rejected.')
+
+  const routeProbe = 'backend/api/audit-context.get.ts'
+  function ambientProbe(runtime, argument) {
+    return [
+      "import { defineEventHandler } from 'h3'",
+      'export default defineEventHandler(() => {',
+      `  const named: '${runtime}' = useAuditValueService().runtime`,
+      `  const generic: '${runtime}' = useService('audit-value').runtime`,
+      `  const independent = () => [createAuditValueService(${argument}), createService('audit-value', ${argument})]`,
+      '  return { named, generic, independent: typeof independent }',
+      '})',
+    ].join('\n')
+  }
+  await temporaryFixtureFile(routeProbe, ambientProbe('app', "'wrong-runtime'"), async () => {
+    run('prepare')
+    const routes = await readFile(join(consumer, '.nuxt/types/nitro-routes.d.ts'), 'utf8')
+    assert.match(routes, /audit-context/)
+    checkTypeProject('app')
+    checkTypeProject('server', /audit-context\.get\.ts.*'"nitro"' is not assignable to type '"app"'/)
+    await writeFile(join(consumer, routeProbe), ambientProbe('nitro', '42'))
+    checkTypeProject('server')
+    checkTypeProject('app', /audit-context\.get\.ts.*'"app"' is not assignable to type '"nitro"'/)
+    await writeFile(join(consumer, routeProbe), ambientProbe('nitro', '42')
+      .replace("import { defineEventHandler } from 'h3'", [
+        "import { defineEventHandler } from 'h3'",
+        "import { createAuditValueService, createService, useAuditValueService, useService } from '#up-nuxt/services/nitro'",
+      ].join('\n')))
+    checkTypeProject('app')
+    checkTypeProject('server')
+    await writeFile(join(consumer, routeProbe), ambientProbe('nitro', '42'))
+    run('prepare', { mode: 'explicit-service-types' })
+    const app = await readFile(join(consumer, '.nuxt/types/imports.d.ts'), 'utf8')
+    const nitro = await readFile(join(consumer, '.nuxt/types/nitro-imports.d.ts'), 'utf8')
+    assert.doesNotMatch(app + nitro, /\bconst (?:useAuditValueService|createAuditValueService|useService|createService):/)
+    assert.match(nitro, /export \{[^\n]*useAuditValueService[^\n]*\} from '#up-nuxt\/services\/nitro'/)
+    for (const context of ['app', 'server']) {
+      checkTypeProject(context, /audit-context\.get\.ts.*Cannot find name 'useAuditValueService'/)
+    }
+  })
+  console.log('SVC-005 reproduced in real Nuxt App and server TypeScript projects. Explicit Nitro imports passed in both.')
 
   await temporaryFixtureFile('ui/composables/conflict.ts', 'export function useDatabaseService() {}', () => {
     run('prepare', { failure: /Nuxt App auto-import "useDatabaseService"/ })

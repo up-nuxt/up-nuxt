@@ -31,6 +31,20 @@ export default defineNuxtConfig({
           }
         })
       }
+      if (mode === 'explicit-service-types') {
+        const isResolution = (name: string) => /^(?:use|create).*Service$/.test(name)
+        nuxt.hook('imports:extend', (imports) => {
+          for (const entry of imports) {
+            if (entry.from.endsWith('/services/app-accessors.mjs') && isResolution(entry.name)) entry.dtsDisabled = true
+          }
+        })
+        nuxt.hook('nitro:config', (config) => {
+          if (!config.imports) return
+          for (const entry of config.imports.imports ?? []) {
+            if (entry.from === '#up-nuxt/services/nitro' && isResolution(entry.name)) entry.dtsDisabled = true
+          }
+        })
+      }
     },
   ],
   ...(mode === 'disabled' || explicitOnly ? { imports: { autoImport: false }, nitro: { imports: false } } : {}),

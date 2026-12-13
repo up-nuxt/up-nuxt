@@ -28,6 +28,7 @@
     "prepack": "pnpm build",
     "test": "vitest run",
     "test:nuxt": "node test/nuxt/discovery.mjs",
+    "test:nuxt:strict": "node test/nuxt/discovery.mjs --require-browser",
     "test:package": "node test/package/exports.mjs && tsc --strict --skipLibCheck --noEmit --target ES2024 --module NodeNext test/package/consumer.mts",
     "test:types": "tsc --noEmit -p test/types/tsconfig.json",
     "typecheck": "tsc --noEmit",

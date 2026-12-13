@@ -2,10 +2,20 @@ import type { BrowserAccessors, SsrAccessors } from '#up-nuxt/services/app-types
 import type { Container as BrowserContainer } from '#build/services/browser'
 import type { Container as SsrContainer } from '#build/services/ssr'
 import type * as AppImports from '#build/imports'
-import { useService, useDatabaseService } from '#up-nuxt/services/app'
+import { createService as createExplicit, useService as useExplicit, useDatabaseService } from '#up-nuxt/services/app'
 import { useService as useClientService } from '#up-nuxt/services/app/client'
+import { createService as createSsrService } from '#up-nuxt/services/app/server'
 
 export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, browserContainer: BrowserContainer, ssrContainer: SsrContainer) {
+  const appNamed: 'app' = useAuditValueService().runtime
+  const appGeneric: 'app' = useService('audit-value').runtime
+  const appExplicit: 'app' = useExplicit('audit-value').runtime
+  const appNamedInput: string = createAuditValueService('app').input
+  const appGenericInput: string = createService('audit-value', 'app').input
+  const appExplicitInput: string = createExplicit('audit-value', 'app').input
+  // @ts-expect-error The App factory accepts a string even with a same-named Nitro service.
+  createExplicit('audit-value', 42)
+  void [appNamed, appGeneric, appExplicit, appNamedInput, appGenericInput, appExplicitInput]
   const database: 'APP_UNIVERSAL_SENTINEL' = browser.useDatabaseService().label
   const fingerprint: { generate: () => Promise<'FINGERPRINT_SERVICE_SENTINEL'> } = browser.useFingerprintService()
   const fingerprintResult: Promise<'FINGERPRINT_SERVICE_SENTINEL'> = browser.createFingerprintService().generate()
@@ -37,14 +47,16 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   browser.useConditionalService()
   // @ts-expect-error Nitro accessors are absent from the actual Nuxt App imports module.
   type _NitroAccessor = typeof AppImports.useAliasService
-  const operational: 'APP_UNIVERSAL_SENTINEL' = useService('database').label
+  const operational: 'APP_UNIVERSAL_SENTINEL' = useExplicit('database').label
   const named: 'APP_UNIVERSAL_SENTINEL' = useDatabaseService().label
   // @ts-expect-error Nitro-only ID is excluded.
-  useService('alias')
+  useExplicit('alias')
   // @ts-expect-error Environment-specific IDs require the corresponding App entry.
-  useService('request-info')
+  useExplicit('request-info')
   // @ts-expect-error SSR-only ID is excluded from the strict client entry.
   useClientService('request-info')
+  // @ts-expect-error Browser-only ID is excluded from the strict SSR entry.
+  createSsrService('audio.playback', '/a')
   void [operational, named]
   return { database, fingerprint, fingerprintResult, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition }
 }

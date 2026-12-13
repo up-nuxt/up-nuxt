@@ -2,20 +2,23 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { constants } from 'node:fs'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
 
 export async function browserExecutable() {
-  if (process.env.SERVICES_BROWSER) return process.env.SERVICES_BROWSER
-  for (const path of [
+  const configured = process.env.SERVICES_BROWSER
+  const candidates = configured && basename(configured) === configured
+    ? (process.env.PATH ?? '').split(delimiter).filter(Boolean).map(dir => resolve(dir, configured))
+    : configured ? [configured] : undefined
+  for (const path of candidates ?? [
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/chromium',
     '/usr/bin/google-chrome',
   ]) {
     try {
       await access(path, constants.X_OK)
-      return path
+      if ((await stat(path)).isFile()) return path
     }
     catch { /* Try the next system installation. */ }
   }
@@ -100,13 +103,14 @@ export async function verifyAppBrowser(binary, url) {
     page.addEventListener('message', ({ data }) => {
       if (JSON.parse(data).method === 'Page.loadEventFired') loaded.resolve()
     })
-    await send('Page.navigate', { url: `${url}/?token=browser-ssr` })
+    await send('Page.navigate', { url: `${url}/?token=browser-ssr&audit=ambient` })
     const loading = setTimeout(() => loaded.reject(new Error('Fixture page did not load.')), 8000)
     try { await loaded.promise }
     finally { clearTimeout(loading) }
     await text('#ready', 'true')
     await text('#request', ':0')
     await text('#hydrated', '17')
+    await text('#ambient-audit', 'missing-at-runtime')
     await click('#shared')
     await text('#observed', '1:2')
     await click('#toggle')
@@ -124,6 +128,7 @@ export async function verifyAppBrowser(binary, url) {
     assert.equal(await evaluate('document.querySelector("#other") === null'), true)
     assert.equal(logs.filter(line => line.includes('APP_FIXTURE:shared-cleaned:')).length, 1)
     assert.equal(logs.filter(line => line.includes('APP_FIXTURE:layer-plugin')).length, 1)
+    assert.equal(logs.filter(line => line.includes('APP_FIXTURE:client-entry')).length, 1)
     assert.equal(logs.filter(line => line.includes('APP_FIXTURE:owned-cleaned:browser-first')).length, 1)
     assert.equal(logs.filter(line => line.includes('disposal failed for service "fixture-owned"')).length, 1)
     assert.doesNotMatch(logs.join('\n'), /SECRET_BROWSER_FIXTURE|Hydration completed but contains mismatches/)
