@@ -193,7 +193,12 @@ Wrap unconstrained generic factories in a concrete synchronous factory to preser
 
 ## Development
 
-Use Node.js 24.15+ within the Node 24 line, or Node 26, with pnpm.
+Use pnpm 12.26.0. This checkout links to `../kit` for local development.
+Run `pnpm install --frozen-lockfile` and `pnpm build` in that sibling checkout first.
+The distributable depends on `@up-nuxt/kit@0.1.0` by version. Kit supplies Nuxt
+Kit and Schema at build time and requires Nuxt ^4.7.1.
+
+Use Node.js 24.15+ within the Node 24 line, or Node 26.
 
 ```sh
 pnpm install

@@ -62,10 +62,14 @@ try {
   else {
     await symlink(project, installedPackage, 'junction')
   }
-  for (const name of ['@nuxt', 'nuxt', 'vue', 'vue-tsc', 'typescript']) {
+  await symlink(join(project, 'node_modules/@up-nuxt/kit'), join(modules, '@up-nuxt/kit'), 'junction')
+  for (const name of ['nuxt', 'vue', 'vue-tsc', 'typescript']) {
     await symlink(join(project, 'node_modules', name), join(modules, name), 'junction')
   }
   const requireNuxt = createRequire(join(await realpath(join(project, 'node_modules/nuxt')), 'package.json'))
+  // Generated Nuxt declarations import the host's schema directly.
+  await mkdir(join(modules, '@nuxt'), { recursive: true })
+  await symlink(dirname(requireNuxt.resolve('@nuxt/schema/package.json')), join(modules, '@nuxt/schema'), 'junction')
   await symlink(dirname(requireNuxt.resolve('vue-router/package.json')), join(modules, 'vue-router'), 'junction')
   const requireNitro = createRequire(requireNuxt.resolve('@nuxt/nitro-server/package.json'))
   for (const name of ['h3', 'nitropack']) {

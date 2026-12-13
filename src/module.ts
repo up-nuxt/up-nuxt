@@ -1,4 +1,4 @@
-import type { NuxtModule } from '@nuxt/schema'
+import type { NuxtModule } from '@up-nuxt/kit'
 import {
   addImports,
   addNitroPlugin,
@@ -9,10 +9,10 @@ import {
   addVitePlugin,
   createIsIgnored,
   createResolver,
-  defineNuxtModule,
+  defineUpNuxtModule,
   getLayerDirectories,
   getNitroVersion,
-} from '@nuxt/kit'
+} from '@up-nuxt/kit'
 import { join } from 'node:path'
 import type { DiscoveredService, ImportEntry } from './build/discovery.js'
 import { checkImportCollisions, discoverServices, serviceRegistries } from './build/discovery.js'
@@ -30,7 +30,7 @@ import {
   nitroRegistryId,
 } from './build/generation.js'
 
-type Options = Record<string, never>
+export type ModuleOptions = Record<string, never>
 
 function reservedNames(services: readonly DiscoveredService[], definitionSource: string) {
   const names = new Map([['defineService', definitionSource]])
@@ -41,11 +41,8 @@ function reservedNames(services: readonly DiscoveredService[], definitionSource:
   return names
 }
 
-const module: NuxtModule<Options> = defineNuxtModule<Options>({
-  meta: {
-    name: '@up-nuxt/services',
-    compatibility: { nuxt: '^4.7.1' },
-  },
+const module: NuxtModule<ModuleOptions> = defineUpNuxtModule<ModuleOptions>({
+  name: 'services',
   async setup(_options, nuxt) {
     if (getNitroVersion(nuxt) !== 2) {
       throw new Error('[@up-nuxt/services] This release requires the Nuxt Nitro 2 integration.')

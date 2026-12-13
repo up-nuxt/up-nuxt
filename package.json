@@ -34,8 +34,7 @@
     "typecheck:playground": "nuxt typecheck playground"
   },
   "dependencies": {
-    "@nuxt/kit": "4.7.1",
-    "@nuxt/schema": "4.7.1"
+    "@up-nuxt/kit": "0.1.0"
   },
   "peerDependencies": {
     "nuxt": "^4.7.1",
