@@ -1,0 +1,7 @@
+packages: []
+
+allowBuilds:
+  esbuild: true
+
+overrides:
+  '@up-nuxt/kit': link:../kit
