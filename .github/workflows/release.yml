@@ -1,0 +1,47 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish versioned packages to npm and create GitHub releases
+        type: boolean
+        default: false
+
+concurrency: release
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version-script: pnpm version:packages
+          publish-script: ${{ inputs.publish && 'pnpm release' || '' }}
+          pr-title: 'chore: version Up Nuxt packages'
+          commit-message: 'chore: version Up Nuxt packages'
+          create-github-releases: true
+        env:
+          NODE_AUTH_TOKEN: ${{ inputs.publish && secrets.NPM_TOKEN || '' }}
+          NUXT_TELEMETRY_DISABLED: '1'
