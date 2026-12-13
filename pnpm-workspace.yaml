@@ -1,0 +1,7 @@
+packages: []
+allowBuilds:
+  esbuild: true
+overrides:
+  '@up-nuxt/features': link:../features
+  '@up-nuxt/states': link:../nuxt-state
+  '@up-nuxt/services': link:../services

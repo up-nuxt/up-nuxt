@@ -1,0 +1,49 @@
+{
+  "name": "up-nuxt",
+  "version": "0.1.0",
+  "description": "Nuxt application architecture with features, states and services.",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/module.mjs",
+  "exports": {
+    ".": {
+      "types": "./dist/types.d.mts",
+      "import": "./dist/module.mjs"
+    }
+  },
+  "scripts": {
+    "build": "nuxt-module-build build",
+    "prepack": "pnpm build",
+    "dev": "pnpm build && nuxt dev playground",
+    "build:playground": "pnpm build && nuxt build playground",
+    "typecheck": "pnpm build && tsc --noEmit",
+    "test": "pnpm build && vitest run && node --test test/integration/nuxt.mjs",
+    "typecheck:playground": "pnpm build && nuxt typecheck playground"
+  },
+  "dependencies": {
+    "@nuxt/kit": "4.7.1",
+    "@up-nuxt/features": "0.1.1",
+    "@up-nuxt/services": "0.1.0",
+    "@up-nuxt/states": "1.1.2",
+    "@nuxt/schema": "4.7.1"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@nuxt/module-builder": "1.0.4",
+    "@types/node": "24.19.2",
+    "nuxt": "4.7.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "vue": "3.5.47",
+    "vue-tsc": "3.4.1"
+  },
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
+  "packageManager": "pnpm@12.26.0"
+}
