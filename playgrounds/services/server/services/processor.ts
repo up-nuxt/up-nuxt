@@ -1,6 +1,8 @@
 export default defineService((prefix: string) => {
   const values: string[] = []
-  onServiceDispose(() => { values.length = 0 })
+  onServiceDispose(() => {
+    values.length = 0
+  })
   return {
     run(input: string) {
       const result = prefix + input

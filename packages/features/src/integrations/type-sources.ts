@@ -21,7 +21,7 @@ export function registerFeatureTypeSources(registry: FeatureRegistry, nuxt: Nuxt
   if (paths.server.size) {
     // Nitro 2 writes Nuxt's server project, so give it the server scopes directly.
     nuxt.hook('nitro:config', (config) => {
-      const tsConfig = (config.typescript ??= {}).tsConfig ??= {}
+      const tsConfig = ((config.typescript ??= {}).tsConfig ??= {})
       tsConfig.include = [...new Set([...(tsConfig.include ?? []), ...paths.server])]
     })
   }

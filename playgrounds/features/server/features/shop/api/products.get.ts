@@ -1,1 +1,4 @@
-export default defineEventHandler(() => ({ source: 'server-only declaration', products: ['Notebook'] }))
+export default defineEventHandler(() => ({
+  source: 'server-only declaration',
+  products: ['Notebook'],
+}))

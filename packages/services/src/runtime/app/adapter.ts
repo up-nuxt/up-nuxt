@@ -14,7 +14,11 @@ interface NuxtApp {
 type GetApp = () => NuxtApp | null
 const containers = new WeakMap<NuxtApp, Container>()
 
-export function installAppServices(app: NuxtApp, registry: Registry, bindClose: (close: () => Promise<void>) => void) {
+export function installAppServices(
+  app: NuxtApp,
+  registry: Registry,
+  bindClose: (close: () => Promise<void>) => void,
+) {
   if (containers.has(app)) return
   let reporting = false
 
@@ -24,11 +28,9 @@ export function installAppServices(app: NuxtApp, registry: Registry, bindClose: 
     const diagnostic = `[up-nuxt/services] ${message}`
     try {
       console.error(diagnostic)
-    }
-    catch {
+    } catch {
       console.warn(diagnostic)
-    }
-    finally {
+    } finally {
       reporting = false
     }
   }
@@ -51,8 +53,11 @@ export function installAppServices(app: NuxtApp, registry: Registry, bindClose: 
   let closing: Promise<void> | undefined
   bindClose(() => {
     closing ??= container.dispose().catch(() => {
-      try { report('Nuxt App shutdown completed with undelivered service cleanup errors.') }
-      catch { /* The diagnostic sink is unavailable. */ }
+      try {
+        report('Nuxt App shutdown completed with undelivered service cleanup errors.')
+      } catch {
+        /* The diagnostic sink is unavailable. */
+      }
     })
     return closing
   })
@@ -60,13 +65,19 @@ export function installAppServices(app: NuxtApp, registry: Registry, bindClose: 
 
 function requireApp(getApp: GetApp) {
   const app = getApp()
-  if (!app) throw new Error('Nuxt App services require an active Nuxt App context. Resolve them in setup, a Nuxt plugin, middleware, or runWithContext().')
+  if (!app)
+    throw new Error(
+      'Nuxt App services require an active Nuxt App context. Resolve them in setup, a Nuxt plugin, middleware, or runWithContext().',
+    )
   return app
 }
 
 function requireContainer(app: NuxtApp) {
   const container = containers.get(app)
-  if (!container) throw new Error('Nuxt App services are unavailable until the up-nuxt/services:app plugin has run. Declare it in your plugin dependsOn.')
+  if (!container)
+    throw new Error(
+      'Nuxt App services are unavailable until the up-nuxt/services:app plugin has run. Declare it in your plugin dependsOn.',
+    )
   return container
 }
 
@@ -79,11 +90,16 @@ export function createAppService(getApp: GetApp, id: string, args: unknown[]): u
   const container = requireContainer(app)
   const owner = getCurrentScope()
   // runWithContext and plugins can enter Nuxt's app-wide scope without an independent owner.
-  return container.createScoped(id, args, owner?.active && owner !== app._scope
-    ? (dispose) => {
-        if (!owner.active) throw new Error('The Vue Effect Scope stopped during service initialization.')
-        // Vue stops owner effects before running native scope cleanup callbacks.
-        owner.run(() => effect(() => {}, { onStop: dispose }))
-      }
-    : undefined)
+  return container.createScoped(
+    id,
+    args,
+    owner?.active && owner !== app._scope
+      ? (dispose) => {
+          if (!owner.active)
+            throw new Error('The Vue Effect Scope stopped during service initialization.')
+          // Vue stops owner effects before running native scope cleanup callbacks.
+          owner.run(() => effect(() => {}, { onStop: dispose }))
+        }
+      : undefined,
+  )
 }

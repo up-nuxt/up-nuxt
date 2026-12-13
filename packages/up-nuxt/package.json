@@ -2,16 +2,29 @@
   "name": "up-nuxt",
   "version": "0.1.0",
   "description": "Nuxt application architecture with features, states and services.",
-  "type": "module",
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/up-nuxt",
+  "bugs": {
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
+    "directory": "packages/up-nuxt"
+  },
   "files": [
     "dist"
   ],
+  "type": "module",
   "main": "./dist/module.mjs",
   "exports": {
     ".": {
       "types": "./dist/types.d.mts",
       "import": "./dist/module.mjs"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "nuxt-module-build build",
@@ -21,33 +34,20 @@
     "test:package": "node test/package.mjs"
   },
   "dependencies": {
-    "@up-nuxt/kit": "workspace:*",
     "@up-nuxt/features": "workspace:*",
+    "@up-nuxt/kit": "workspace:*",
     "@up-nuxt/services": "workspace:*",
     "@up-nuxt/states": "workspace:*"
-  },
-  "peerDependencies": {
-    "nuxt": "^4.7.1",
-    "vue": "^3.5.0"
   },
   "devDependencies": {
     "nuxt": "catalog:",
     "vue": "catalog:"
   },
+  "peerDependencies": {
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.0"
+  },
   "engines": {
     "node": "^24.15.0 || ^26.0.0"
-  },
-  "license": "MIT",
-  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/up-nuxt",
-  "bugs": {
-    "url": "https://github.com/up-nuxt/up-nuxt/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
-    "directory": "packages/up-nuxt"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

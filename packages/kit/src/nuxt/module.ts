@@ -1,5 +1,11 @@
 import { defineNuxtModule } from '@nuxt/kit'
-import type { ModuleDefinition, ModuleOptions, ModuleSetupReturn, Nuxt, NuxtModule } from '@nuxt/schema'
+import type {
+  ModuleDefinition,
+  ModuleOptions,
+  ModuleSetupReturn,
+  Nuxt,
+  NuxtModule,
+} from '@nuxt/schema'
 import { getCoordinator, type UpModuleContext } from '../context/context.js'
 import { UpNuxtError } from '../diagnostics/index.js'
 
@@ -17,7 +23,10 @@ export function defineUpNuxtModule<T extends ModuleOptions = Record<string, neve
 ): NuxtModule<T> {
   const { name, configKey, meta, setup, moduleDependencies, ...rest } = definition
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) {
-    throw new UpNuxtError('@up-nuxt/kit', { code: 'INVALID_MODULE_NAME', message: `Invalid module name "${name}".` })
+    throw new UpNuxtError('@up-nuxt/kit', {
+      code: 'INVALID_MODULE_NAME',
+      message: `Invalid module name "${name}".`,
+    })
   }
   const id = `@up-nuxt/${name}`
   return defineNuxtModule<T>({
@@ -32,7 +41,9 @@ export function defineUpNuxtModule<T extends ModuleOptions = Record<string, neve
       // Nuxt 4.7 resolves dependencies before setup, even for transitive modules.
       // Reserve our modules:done handler before Nuxt registers its imports scanner.
       getCoordinator(nuxt)
-      return typeof moduleDependencies === 'function' ? moduleDependencies(nuxt) : moduleDependencies ?? {}
+      return typeof moduleDependencies === 'function'
+        ? moduleDependencies(nuxt)
+        : (moduleDependencies ?? {})
     },
     async setup(options, nuxt) {
       const coordinator = getCoordinator(nuxt)

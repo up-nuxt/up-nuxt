@@ -2,11 +2,20 @@ import type { BrowserAccessors, SsrAccessors } from '#up-nuxt/services/app-types
 import type { Container as BrowserContainer } from '#build/services/browser'
 import type { Container as SsrContainer } from '#build/services/ssr'
 import type * as AppImports from '#build/imports'
-import { createService as createExplicit, useService as useExplicit, useDatabaseService } from '#up-nuxt/services/app'
+import {
+  createService as createExplicit,
+  useService as useExplicit,
+  useDatabaseService,
+} from '#up-nuxt/services/app'
 import { useService as useClientService } from '#up-nuxt/services/app/client'
 import { createService as createSsrService } from '#up-nuxt/services/app/server'
 
-export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, browserContainer: BrowserContainer, ssrContainer: SsrContainer) {
+export function checkAppTypes(
+  browser: BrowserAccessors,
+  ssr: SsrAccessors,
+  browserContainer: BrowserContainer,
+  ssrContainer: SsrContainer,
+) {
   const appNamed: 'app' = useAuditValueService().runtime
   const appGeneric: 'app' = useService('audit-value').runtime
   const appExplicit: 'app' = useExplicit('audit-value').runtime
@@ -17,9 +26,13 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   createExplicit('audit-value', 42)
   void [appNamed, appGeneric, appExplicit, appNamedInput, appGenericInput, appExplicitInput]
   const database: 'APP_UNIVERSAL_SENTINEL' = browser.useDatabaseService().label
-  const fingerprint: { generate: () => Promise<'FINGERPRINT_SERVICE_SENTINEL'> } = browser.useFingerprintService()
-  const fingerprintResult: Promise<'FINGERPRINT_SERVICE_SENTINEL'> = browser.createFingerprintService().generate()
-  const player: { path: string, volume: number, tags: string[] } = browser.createAudioPlaybackService('/a', undefined, 'tag')
+  const fingerprint: { generate: () => Promise<'FINGERPRINT_SERVICE_SENTINEL'> } =
+    browser.useFingerprintService()
+  const fingerprintResult: Promise<'FINGERPRINT_SERVICE_SENTINEL'> = browser
+    .createFingerprintService()
+    .generate()
+  const player: { path: string; volume: number; tags: string[] } =
+    browser.createAudioPlaybackService('/a', undefined, 'tag')
   const defaultVolume: number = browser.createAudioPlaybackService('/a').volume
   const library: string | undefined = browser.useLibraryService().genre
   const request: 'APP_SSR_ONLY_SENTINEL' = ssr.useRequestInfoService()
@@ -58,5 +71,17 @@ export function checkAppTypes(browser: BrowserAccessors, ssr: SsrAccessors, brow
   // @ts-expect-error Browser-only ID is excluded from the strict SSR entry.
   createSsrService('audio.playback', '/a')
   void [operational, named]
-  return { database, fingerprint, fingerprintResult, player, defaultVolume, library, request, genericDatabase, genericPlayer, genericSsr, regularDefinition }
+  return {
+    database,
+    fingerprint,
+    fingerprintResult,
+    player,
+    defaultVolume,
+    library,
+    request,
+    genericDatabase,
+    genericPlayer,
+    genericSsr,
+    regularDefinition,
+  }
 }

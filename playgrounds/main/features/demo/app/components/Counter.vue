@@ -4,5 +4,10 @@ const label = useLabelService()
 </script>
 
 <template>
-  <button type="button" @click="increment">{{ label.format(count) }}</button>
+  <button
+    type="button"
+    @click="increment"
+  >
+    {{ label.format(count) }}
+  </button>
 </template>

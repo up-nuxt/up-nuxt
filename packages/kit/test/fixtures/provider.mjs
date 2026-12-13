@@ -5,8 +5,12 @@ export default defineUpNuxtModule({
   name: 'provider',
   async setup(_options, nuxt, up) {
     await Promise.resolve()
-    up.capabilities.provide('features:sources', [{
-      featureId: 'demo', scope: 'app', directory: join(nuxt.options.rootDir, 'extra'),
-    }])
+    up.capabilities.provide('features:sources', [
+      {
+        featureId: 'demo',
+        scope: 'app',
+        directory: join(nuxt.options.rootDir, 'extra'),
+      },
+    ])
   },
 })

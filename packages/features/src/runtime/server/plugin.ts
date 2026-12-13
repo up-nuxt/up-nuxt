@@ -55,7 +55,8 @@ function initializeClient(load: () => Promise<ClientModule>) {
     .then(load)
     .then(async (module) => {
       if (!pending) return
-      if (!Object.hasOwn(module, 'default')) throw new TypeError('Missing OpenFeature client export')
+      if (!Object.hasOwn(module, 'default'))
+        throw new TypeError('Missing OpenFeature client export')
       const { default: provided, getEvaluationContext } = module
       const client = typeof provided === 'function' ? await provided() : provided
       if (client && typeof client.getBooleanValue !== 'function')

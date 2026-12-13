@@ -8,7 +8,19 @@ const app = useNuxtApp()
 <template>
   <main>
     <p id="other">{{ counter.count.value }}:{{ counter.observed.value }}</p>
-    <button id="shared-other" type="button" @click="counter.increment()">Increment again</button>
-    <button id="unmount" type="button" @click="app.vueApp.unmount()">Unmount</button>
+    <button
+      id="shared-other"
+      type="button"
+      @click="counter.increment()"
+    >
+      Increment again
+    </button>
+    <button
+      id="unmount"
+      type="button"
+      @click="app.vueApp.unmount()"
+    >
+      Unmount
+    </button>
   </main>
 </template>

@@ -2,16 +2,20 @@
   "name": "@up-nuxt/services",
   "version": "0.1.0",
   "description": "Composition and resource ownership for Nuxt application services.",
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/services",
+  "bugs": {
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/up-nuxt/up-nuxt.git",
     "directory": "packages/services"
   },
-  "type": "module",
   "files": [
     "dist"
   ],
+  "type": "module",
   "main": "./dist/module.mjs",
   "exports": {
     ".": {
@@ -22,6 +26,9 @@
       "types": "./dist/runtime/index.d.ts",
       "import": "./dist/runtime/index.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "nuxt-module-build build",
@@ -36,22 +43,15 @@
   "dependencies": {
     "@up-nuxt/kit": "workspace:^"
   },
-  "peerDependencies": {
-    "nuxt": "^4.7.1",
-    "vue": "^3.5.0"
-  },
   "devDependencies": {
     "nuxt": "catalog:",
     "vue": "catalog:"
   },
+  "peerDependencies": {
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.0"
+  },
   "engines": {
     "node": "^24.15.0 || ^26.0.0"
-  },
-  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/services",
-  "bugs": {
-    "url": "https://github.com/up-nuxt/up-nuxt/issues"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

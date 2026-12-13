@@ -10,12 +10,12 @@ The module targets Nuxt 4.7.1 with Vite, Vue 3.5.47 and the Nitro 2 integration.
 
 Nuxt App and Nitro each provide these four functions and generated named accessors. Explicit imports work with auto-imports disabled. Use `#up-nuxt/services/app` for Vue code and `#up-nuxt/services/nitro` for Nitro code.
 
-| Function | Contract |
-| --- | --- |
-| `defineService(factory)` | Defines a service with a synchronous factory. TypeScript infers the full argument tuple and returned value. |
-| `useService('service-id')` | Resolves a shared service in the current Nuxt App or Nitro runtime. The target factory must be callable without arguments. |
+| Function                               | Contract                                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineService(factory)`               | Defines a service with a synchronous factory. TypeScript infers the full argument tuple and returned value.                             |
+| `useService('service-id')`             | Resolves a shared service in the current Nuxt App or Nitro runtime. The target factory must be callable without arguments.              |
 | `createService('service-id', ...args)` | Constructs an independent instance. An active factory owns its children. Nuxt App also accepts an active Vue Effect Scope as the owner. |
-| `onServiceDispose(callback)` | Registers synchronous or asynchronous cleanup for the current service. |
+| `onServiceDispose(callback)`           | Registers synchronous or asynchronous cleanup for the current service.                                                                  |
 
 ### Nuxt App
 
@@ -48,8 +48,18 @@ const second = createService('score', 20)
 </script>
 
 <template>
-  <button type="button" @click="first.increment()">{{ first.count.value }}</button>
-  <button type="button" @click="second.increment()">{{ second.count.value }}</button>
+  <button
+    type="button"
+    @click="first.increment()"
+  >
+    {{ first.count.value }}
+  </button>
+  <button
+    type="button"
+    @click="second.increment()"
+  >
+    {{ second.count.value }}
+  </button>
   <p>Shared count {{ shared.count.value }}</p>
 </template>
 ```
@@ -66,7 +76,9 @@ Factories can use Vue reactivity APIs, watchers and `onScopeDispose()` under a d
 // server/services/counter.ts
 export default defineService(() => {
   let count = 0
-  onServiceDispose(() => { count = 0 })
+  onServiceDispose(() => {
+    count = 0
+  })
   return { value: () => count, increment: () => ++count }
 })
 ```
@@ -123,7 +135,9 @@ server/services/storage/index.ts       storage.index      Nitro
 ```ts
 // app/services/audio/playback.client.ts
 export default defineService((path: string, volume = 1, ...tags: string[]) => ({
-  path, volume, tags,
+  path,
+  volume,
+  tags,
 }))
 ```
 

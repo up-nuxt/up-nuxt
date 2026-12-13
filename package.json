@@ -2,10 +2,6 @@
   "name": "up-nuxt-monorepo",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.26.0",
-  "engines": {
-    "node": "^24.15.0 || ^26.0.0"
-  },
   "scripts": {
     "dev": "pnpm --filter @up-nuxt/playground dev",
     "dev:features": "pnpm --filter @up-nuxt/features-playground dev",
@@ -36,5 +32,9 @@
     "typescript": "catalog:",
     "vitest": "catalog:",
     "vue-tsc": "catalog:"
-  }
+  },
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
+  "packageManager": "pnpm@12.26.0"
 }

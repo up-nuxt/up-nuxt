@@ -97,8 +97,11 @@ describe('regular services', () => {
   })
 
   it('retries a failed shared factory', async () => {
-    const factory = vi.fn(() => ({ ready: true }))
-      .mockImplementationOnce(() => { throw new Error('try again') })
+    const factory = vi
+      .fn(() => ({ ready: true }))
+      .mockImplementationOnce(() => {
+        throw new Error('try again')
+      })
     const container = createServiceContainer({ service: defineService(factory) })
 
     expect(() => container.use('service')).toThrow('try again')
@@ -113,22 +116,30 @@ describe('factory context', () => {
   it('restores context after nested success and nested failure', async () => {
     const calls: string[] = []
     const broken = defineService(() => {
-      onServiceDispose(() => { calls.push('broken') })
+      onServiceDispose(() => {
+        calls.push('broken')
+      })
       throw new Error('broken')
     })
     const leaf = defineService(() => {
-      onServiceDispose(() => { calls.push('leaf') })
+      onServiceDispose(() => {
+        calls.push('leaf')
+      })
       return 42
     })
     const middle = defineService(() => {
       const value = useService(leaf)
       expect(() => createService(broken)).toThrow('broken')
-      onServiceDispose(() => { calls.push('middle') })
+      onServiceDispose(() => {
+        calls.push('middle')
+      })
       return value
     })
     const root = defineService(() => {
       const value = createService(middle)
-      onServiceDispose(() => { calls.push('root') })
+      onServiceDispose(() => {
+        calls.push('root')
+      })
       return value
     })
     const container = createServiceContainer({ root, middle, leaf, broken })
@@ -162,7 +173,9 @@ describe('factory context', () => {
   })
 
   it('reports the direct initialization cycle and clears the context', async () => {
-    const recursive: ServiceDefinition<[], void> = defineService(() => { useService(recursive) })
+    const recursive: ServiceDefinition<[], void> = defineService(() => {
+      useService(recursive)
+    })
     const container = createServiceContainer({ recursive })
     expect(() => container.use('recursive')).toThrow('recursive -> recursive')
     expect(() => useService(recursive)).toThrow('synchronous service factory')
@@ -170,9 +183,15 @@ describe('factory context', () => {
   })
 
   it('reports the indirect initialization chain', async () => {
-    const first: ServiceDefinition<[], void> = defineService(() => { useService(second) })
-    const second: ServiceDefinition<[], void> = defineService(() => { createService(third) })
-    const third = defineService(() => { useService(first) })
+    const first: ServiceDefinition<[], void> = defineService(() => {
+      useService(second)
+    })
+    const second: ServiceDefinition<[], void> = defineService(() => {
+      createService(third)
+    })
+    const third = defineService(() => {
+      useService(first)
+    })
     const container = createServiceContainer({ first, second, third })
     expect(() => container.use('first')).toThrow('first -> second -> third -> first')
     await container.dispose()

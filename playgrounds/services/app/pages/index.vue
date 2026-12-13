@@ -8,8 +8,18 @@ const visible = ref(true)
 <template>
   <main>
     <h1>Application services</h1>
-    <button type="button" @click="shared.increment()">Shared count {{ shared.count.value }}</button>
-    <button type="button" @click="visible = !visible">{{ visible ? 'Unmount examples' : 'Mount examples' }}</button>
+    <button
+      type="button"
+      @click="shared.increment()"
+    >
+      Shared count {{ shared.count.value }}
+    </button>
+    <button
+      type="button"
+      @click="visible = !visible"
+    >
+      {{ visible ? 'Unmount examples' : 'Mount examples' }}
+    </button>
     <template v-if="visible">
       <LocalScores />
       <ClientOnly>

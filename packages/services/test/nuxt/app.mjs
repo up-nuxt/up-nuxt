@@ -16,15 +16,18 @@ export async function verifyNuxtApp(consumer, browser) {
     }
 
     const tokens = ['SSR-one', 'SSR-two', 'SSR-three']
-    const responses = await Promise.all(tokens.map(token => html(`/?token=${token}`)))
+    const responses = await Promise.all(tokens.map((token) => html(`/?token=${token}`)))
     for (const [index, token] of tokens.entries()) {
       assert.match(responses[index], new RegExp(`id="request">${token}:1<`))
-      for (const other of tokens.filter(value => value !== token)) assert.doesNotMatch(responses[index], new RegExp(other))
+      for (const other of tokens.filter((value) => value !== token))
+        assert.doesNotMatch(responses[index], new RegExp(other))
       await server.waitForOutput(new RegExp(`APP_FIXTURE:shared-cleaned:${token}`))
     }
     assert.match(server.stdout, /APP_FIXTURE:layer-plugin/)
     await html('/?token=rollback')
-    await server.waitForOutput(/APP_FIXTURE:rollback-scope[\s\S]*APP_FIXTURE:rollback-cleaned[\s\S]*APP_FIXTURE:original-rollback-error/)
+    await server.waitForOutput(
+      /APP_FIXTURE:rollback-scope[\s\S]*APP_FIXTURE:rollback-cleaned[\s\S]*APP_FIXTURE:original-rollback-error/,
+    )
     assert.match(server.stderr, /rollback cleanup failed for service "fixture-rollback"/)
     assert.doesNotMatch(server.stdout + server.stderr, /SECRET_SSR_ROLLBACK/)
 
@@ -41,22 +44,35 @@ export async function verifyNuxtApp(consumer, browser) {
     const abort = new AbortController()
     const interrupted = fetch(`${server.url}/?token=disconnect`, { signal: abort.signal })
     const aborted = assert.rejects(interrupted, { name: 'AbortError' })
-    try { await server.waitForOutput(/APP_FIXTURE:ssr-ready:disconnect:1/) }
-    finally { abort.abort() }
+    try {
+      await server.waitForOutput(/APP_FIXTURE:ssr-ready:disconnect:1/)
+    } finally {
+      abort.abort()
+    }
     await aborted
     await server.waitForOutput(/APP_FIXTURE:late-access-rejected/)
     await server.waitForOutput(/APP_FIXTURE:shared-cleaned:disconnect/)
     assert.doesNotMatch(server.stderr, /unhandledRejection/)
     for (const token of [...tokens, 'failed-plugin', 'failed-render', 'redirect', 'disconnect']) {
-      assert.equal(server.stdout.match(new RegExp(`APP_FIXTURE:shared-cleaned:${token}\\n`, 'g'))?.length, 1, server.stdout)
-      assert.match(server.stdout, new RegExp(`APP_FIXTURE:owned-cleaned:${token}[\\s\\S]*APP_FIXTURE:shared-cleaned:${token}`))
+      assert.equal(
+        server.stdout.match(new RegExp(`APP_FIXTURE:shared-cleaned:${token}\\n`, 'g'))?.length,
+        1,
+        server.stdout,
+      )
+      assert.match(
+        server.stdout,
+        new RegExp(
+          `APP_FIXTURE:owned-cleaned:${token}[\\s\\S]*APP_FIXTURE:shared-cleaned:${token}`,
+        ),
+      )
     }
 
     if (browser) await verifyAppBrowser(browser, server.url)
     else console.log('Chromium browser tests skipped. Set SERVICES_BROWSER to run them.')
-    console.log('Nuxt App SSR request isolation, error pages, redirect and disconnect cleanup passed.')
-  }
-  finally {
+    console.log(
+      'Nuxt App SSR request isolation, error pages, redirect and disconnect cleanup passed.',
+    )
+  } finally {
     const exit = await server.stop()
     assert.equal(exit.code, 0, exit.stderr)
   }

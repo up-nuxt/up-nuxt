@@ -7,7 +7,11 @@ function appHost() {
   const app = {
     hooks: {
       hook: close,
-      async callHookWith(caller: (listeners: [], args: [Error, { tags: string[] }]) => Promise<void>, _name: 'error', ...args: [Error, { tags: string[] }]) {
+      async callHookWith(
+        caller: (listeners: [], args: [Error, { tags: string[] }]) => Promise<void>,
+        _name: 'error',
+        ...args: [Error, { tags: string[] }]
+      ) {
         await caller([], args)
       },
     },
@@ -28,7 +32,11 @@ it('keys containers by Nitro App identity and binds one close callback per app',
   const lookup = (host: typeof first) => useNitroService(() => host.app, 'shared')
 
   expect(() => lookup(first)).toThrow('startup plugin')
-  expect(() => useNitroService(() => { throw new ReferenceError('initialization') }, 'shared')).toThrow('before Nitro startup')
+  expect(() =>
+    useNitroService(() => {
+      throw new ReferenceError('initialization')
+    }, 'shared'),
+  ).toThrow('before Nitro startup')
   installNitroServices(first.app, registry)
   installNitroServices(first.app, registry)
   installNitroServices(second.app, registry)

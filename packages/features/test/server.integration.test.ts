@@ -768,34 +768,29 @@ it(
   },
 )
 
-it(
-  'protects development SSR when Feature Server registration is off',
-  { timeout },
-  async () => {
-    const source = 'features/shop/server/utils/private.ts'
-    const marker = 'DEV_SERVER_PRIVATE_SENTINEL'
-    await fixture(
-      {
-        'app/app.vue':
-          '<script setup>import { value } from "~~/features/shop/server/utils/private"</script><template><main>{{ value }}</main></template>',
-        [source]: `export const value = "${marker}"`,
-        'server/api/native.get.ts': handler('native remains available'),
-      },
-      async (root) => {
-        await withServer(root, true, async (request, logs) => {
-          await waitFor(
-            async () =>
-              (await (await request('/api/native')).text()) === 'native remains available',
-            logs,
-          )
-          const ssr = await request('/')
-          expect(ssr.status).toBe(500)
-          const html = await ssr.text()
-          expect(html).toContain('Importing Feature Server source into the Nuxt app is not allowed')
-          expect(html).not.toContain(marker)
-        })
-      },
-      'feature: { server: { enabled: false } },',
-    )
-  },
-)
+it('protects development SSR when Feature Server registration is off', { timeout }, async () => {
+  const source = 'features/shop/server/utils/private.ts'
+  const marker = 'DEV_SERVER_PRIVATE_SENTINEL'
+  await fixture(
+    {
+      'app/app.vue':
+        '<script setup>import { value } from "~~/features/shop/server/utils/private"</script><template><main>{{ value }}</main></template>',
+      [source]: `export const value = "${marker}"`,
+      'server/api/native.get.ts': handler('native remains available'),
+    },
+    async (root) => {
+      await withServer(root, true, async (request, logs) => {
+        await waitFor(
+          async () => (await (await request('/api/native')).text()) === 'native remains available',
+          logs,
+        )
+        const ssr = await request('/')
+        expect(ssr.status).toBe(500)
+        const html = await ssr.text()
+        expect(html).toContain('Importing Feature Server source into the Nuxt app is not allowed')
+        expect(html).not.toContain(marker)
+      })
+    },
+    'feature: { server: { enabled: false } },',
+  )
+})

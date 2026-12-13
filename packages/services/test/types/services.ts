@@ -1,23 +1,38 @@
 import { expectTypeOf } from 'vitest'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
 import fingerprint from '../unit/fingerprint.js'
-import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import {
+  createService,
+  defineService,
+  onServiceDispose,
+  useService,
+} from '../../src/runtime/index.js'
 
 const settings = defineService(() => ({ theme: 'dark' as const }))
-const player = defineService((source: string, volume = 1, ...tags: string[]) => ({ source, volume, tags }))
+const player = defineService((source: string, volume = 1, ...tags: string[]) => ({
+  source,
+  volume,
+  tags,
+}))
 const optional = defineService((value?: number) => value)
 const rest = defineService((...ids: number[]) => ids)
 const container = createServiceContainer({ settings, player, optional, rest, fingerprint })
 
 const createPlayer = (source: string, volume?: number, ...tags: string[]) =>
   container.create('player', source, volume, ...tags)
-expectTypeOf(createPlayer).returns.toEqualTypeOf<{ source: string, volume: number, tags: string[] }>()
+expectTypeOf(createPlayer).returns.toEqualTypeOf<{
+  source: string
+  volume: number
+  tags: string[]
+}>()
 expectTypeOf(container.use('settings')).toEqualTypeOf<{ theme: 'dark' }>()
 expectTypeOf(container.use('optional')).toEqualTypeOf<number | undefined>()
 expectTypeOf(container.create('optional', 1)).toEqualTypeOf<number | undefined>()
 expectTypeOf(container.use('rest')).toEqualTypeOf<number[]>()
 expectTypeOf(container.create('rest', 1, 2)).toEqualTypeOf<number[]>()
-expectTypeOf(container.use('fingerprint')).toEqualTypeOf<{ generate: (path: string) => Promise<number> }>()
+expectTypeOf(container.use('fingerprint')).toEqualTypeOf<{
+  generate: (path: string) => Promise<number>
+}>()
 
 defineService(() => {
   expectTypeOf(useService(settings)).toEqualTypeOf<{ theme: 'dark' }>()
@@ -42,7 +57,7 @@ container.create('player', '/audio', 1, false)
 // @ts-expect-error Async factories are unsupported.
 defineService(async () => 1)
 // @ts-expect-error A possibly asynchronous factory is unsupported.
-defineService(() => Math.random() > 0.5 ? 1 : Promise.resolve(1))
+defineService(() => (Math.random() > 0.5 ? 1 : Promise.resolve(1)))
 
 const selectedKey = Math.random() > 0.5 ? 'player' : 'optional'
 const selectedDefinition = Math.random() > 0.5 ? player : optional
@@ -63,9 +78,11 @@ defineService(partialThenable)
 defineService(withPromiseLike)
 
 const immutable = defineService(() => ({ label: 'ready', fn: (x: number) => x + 1 }) as const)
-const primitive = defineService((): 'ready' | 42 => Math.random() > 0.5 ? 'ready' : 42)
+const primitive = defineService((): 'ready' | 42 => (Math.random() > 0.5 ? 'ready' : 42))
 const callable = defineService(() => (value: string) => value.length)
-function identity<T>(value: T): T { return value }
+function identity<T>(value: T): T {
+  return value
+}
 // @ts-expect-error An unconstrained generic could return a Promise passed as its argument.
 defineService(identity)
 const concrete = defineService((value: number) => identity(value))
@@ -75,8 +92,17 @@ function overloaded(value: number | string): number | string {
   return value
 }
 const overload = defineService(overloaded)
-const readonlyContainer = createServiceContainer({ immutable, primitive, callable, concrete, overload })
-expectTypeOf(readonlyContainer.use('immutable')).toEqualTypeOf<{ readonly label: 'ready', readonly fn: (x: number) => number }>()
+const readonlyContainer = createServiceContainer({
+  immutable,
+  primitive,
+  callable,
+  concrete,
+  overload,
+})
+expectTypeOf(readonlyContainer.use('immutable')).toEqualTypeOf<{
+  readonly label: 'ready'
+  readonly fn: (x: number) => number
+}>()
 expectTypeOf(readonlyContainer.use('primitive')).toEqualTypeOf<'ready' | 42>()
 expectTypeOf(readonlyContainer.use('callable')).toEqualTypeOf<(value: string) => number>()
 expectTypeOf(readonlyContainer.create('concrete', 42)).toEqualTypeOf<number>()

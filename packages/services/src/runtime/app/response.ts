@@ -10,11 +10,13 @@ interface Response {
 }
 interface Event {
   readonly node?: { readonly res?: Response }
-  [cleanupKey]?: true | {
-    readonly apps: Set<Cleanup>
-    close: () => Promise<void>
-    closed: boolean
-  }
+  [cleanupKey]?:
+    | true
+    | {
+        readonly apps: Set<Cleanup>
+        close: () => Promise<void>
+        closed: boolean
+      }
 }
 
 function createResponseCleanup(event: Event) {
@@ -25,7 +27,9 @@ function createResponseCleanup(event: Event) {
 
   function finish() {
     // Let H3 reach its awaited afterResponse hook before the Node fallback.
-    finished ??= setImmediate(() => { void close() })
+    finished ??= setImmediate(() => {
+      void close()
+    })
   }
 
   function disconnect() {
@@ -46,7 +50,7 @@ function createResponseCleanup(event: Event) {
     apps.clear()
     const completion = Promise.withResolvers<undefined>()
     pending = completion.promise
-    const results = cleanups.map(async cleanup => cleanup())
+    const results = cleanups.map(async (cleanup) => cleanup())
     void Promise.allSettled(results).then(() => completion.resolve(undefined))
     return pending
   }
@@ -59,8 +63,11 @@ function createResponseCleanup(event: Event) {
 }
 
 function reportLateCleanup() {
-  try { console.error('[up-nuxt/services] Late SSR App cleanup failed.') }
-  catch { /* The diagnostic sink is unavailable. */ }
+  try {
+    console.error('[up-nuxt/services] Late SSR App cleanup failed.')
+  } catch {
+    /* The diagnostic sink is unavailable. */
+  }
 }
 
 export function bindSsrClose(event: Event, close: Cleanup) {
@@ -70,8 +77,11 @@ export function bindSsrClose(event: Event, close: Cleanup) {
   if (closed || response?.destroyed || response?.writableFinished) {
     if (!state) event[cleanupKey] = true
     // Close synchronously so the late App cannot start any service factories.
-    try { void close().catch(reportLateCleanup) }
-    catch { reportLateCleanup() }
+    try {
+      void close().catch(reportLateCleanup)
+    } catch {
+      reportLateCleanup()
+    }
     return
   }
   const active = state ?? createResponseCleanup(event)

@@ -5,7 +5,17 @@ const second = createService('score', 20)
 
 <template>
   <div>
-    <button type="button" @click="first.increment()">First score {{ first.count.value }}</button>
-    <button type="button" @click="second.increment()">Second score {{ second.count.value }}</button>
+    <button
+      type="button"
+      @click="first.increment()"
+    >
+      First score {{ first.count.value }}
+    </button>
+    <button
+      type="button"
+      @click="second.increment()"
+    >
+      Second score {{ second.count.value }}
+    </button>
   </div>
 </template>

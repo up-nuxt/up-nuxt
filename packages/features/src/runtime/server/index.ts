@@ -10,10 +10,11 @@ import {
 export type { AvailabilityEvent, AvailabilityOptions }
 export type FeatureFlagClient = Pick<Client, 'getBooleanValue' | 'providerStatus'>
 export type FeatureFlagClientFactory = () =>
-  FeatureFlagClient | undefined | Promise<FeatureFlagClient | undefined>
-export type FeatureEvaluationContextResolver<Event extends AvailabilityEvent = AvailabilityEvent> = (
-  event: Event,
-) => EvaluationContext | undefined | Promise<EvaluationContext | undefined>
+  | FeatureFlagClient
+  | undefined
+  | Promise<FeatureFlagClient | undefined>
+export type FeatureEvaluationContextResolver<Event extends AvailabilityEvent = AvailabilityEvent> =
+  (event: Event) => EvaluationContext | undefined | Promise<EvaluationContext | undefined>
 
 function evaluate(event: AvailabilityEvent, ...args: Parameters<EvaluateDeclaration>) {
   const availability = (event?.context as AvailabilityEventContext | undefined)?.[availabilityKey]

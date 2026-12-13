@@ -7,8 +7,16 @@ export default defineService(() => {
   const state = reactive({ request: '' })
   const hydrated = useState('fixture-hydrated', () => 11)
   const doubled = computed(() => count.value * 2)
-  watch(count, value => { observed.value = value }, { flush: 'sync' })
-  onScopeDispose(() => { console.info(`APP_FIXTURE:shared-scope:${state.request}`) })
+  watch(
+    count,
+    (value) => {
+      observed.value = value
+    },
+    { flush: 'sync' },
+  )
+  onScopeDispose(() => {
+    console.info(`APP_FIXTURE:shared-scope:${state.request}`)
+  })
   onServiceDispose(async () => {
     await Promise.resolve()
     console.info(`APP_FIXTURE:shared-cleaned:${state.request}`)

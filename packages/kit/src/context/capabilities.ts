@@ -1,4 +1,10 @@
-import type { CapabilityKey, CapabilityReader, CapabilityRegistry, FeatureScopeSource, UpNuxtCapabilities } from '../contracts/index.js'
+import type {
+  CapabilityKey,
+  CapabilityReader,
+  CapabilityRegistry,
+  FeatureScopeSource,
+  UpNuxtCapabilities,
+} from '../contracts/index.js'
 import type { DiagnosticInput } from '../diagnostics/index.js'
 
 type Fail = (input: DiagnosticInput) => never
@@ -7,20 +13,30 @@ function snapshotSources(value: unknown, fail: Fail) {
   if (!Array.isArray(value)) {
     fail({ code: 'INVALID_FEATURE_SOURCES', message: 'Expected an array of feature scopes.' })
   }
-  return Object.freeze(value.map((item: FeatureScopeSource, index) => {
-    if (!item || typeof item.featureId !== 'string' || !item.featureId ||
-        typeof item.directory !== 'string' || !item.directory ||
+  return Object.freeze(
+    value.map((item: FeatureScopeSource, index) => {
+      if (
+        !item ||
+        typeof item.featureId !== 'string' ||
+        !item.featureId ||
+        typeof item.directory !== 'string' ||
+        !item.directory ||
         (item.scope !== 'app' && item.scope !== 'server') ||
-        (item.layer !== undefined && typeof item.layer !== 'string')) {
-      fail({ code: 'INVALID_FEATURE_SOURCES', message: `Invalid feature scope at index ${index}.` })
-    }
-    const { featureId, scope, directory, layer } = item
-    return Object.freeze({ featureId, scope, directory, ...(layer !== undefined && { layer }) })
-  }))
+        (item.layer !== undefined && typeof item.layer !== 'string')
+      ) {
+        fail({
+          code: 'INVALID_FEATURE_SOURCES',
+          message: `Invalid feature scope at index ${index}.`,
+        })
+      }
+      const { featureId, scope, directory, layer } = item
+      return Object.freeze({ featureId, scope, directory, ...(layer !== undefined && { layer }) })
+    }),
+  )
 }
 
 export function createCapabilities() {
-  const entries = new Map<CapabilityKey, { owner: string, value: unknown }>()
+  const entries = new Map<CapabilityKey, { owner: string; value: unknown }>()
   let sealed = false
 
   function reader(fail: Fail): CapabilityReader {
@@ -60,7 +76,10 @@ export function createCapabilities() {
         if (value === undefined) {
           fail({ code: 'INVALID_CAPABILITY', message: `"${key}" cannot be undefined.` })
         }
-        entries.set(key, { owner, value: key === 'features:sources' ? snapshotSources(value, fail) : value })
+        entries.set(key, {
+          owner,
+          value: key === 'features:sources' ? snapshotSources(value, fail) : value,
+        })
       },
     }
   }
@@ -68,7 +87,9 @@ export function createCapabilities() {
   return {
     reader,
     forModule,
-    seal() { sealed = true },
+    seal() {
+      sealed = true
+    },
     remove(owner: string) {
       for (const [key, entry] of entries) if (entry.owner === owner) entries.delete(key)
     },

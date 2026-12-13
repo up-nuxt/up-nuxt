@@ -7,8 +7,9 @@ type Registry = Readonly<Record<string, Definition>>
 type Key<R> = Extract<keyof R, string>
 type SharedKey<R> = { [K in Key<R>]: R[K] extends SharedDefinition ? K : never }[Key<R>]
 type CreateRequest<R> = { [K in Key<R>]: [key: K, ...args: ServiceArgs<R[K]>] }[Key<R>]
-type DefinitionRequest<D extends Definition> =
-  D extends Definition ? [definition: D, ...args: ServiceArgs<D>] : never
+type DefinitionRequest<D extends Definition> = D extends Definition
+  ? [definition: D, ...args: ServiceArgs<D>]
+  : never
 
 interface Initialized {
   readonly instance: Instance
@@ -36,7 +37,7 @@ interface ContainerOptions {
   readonly requireOwnerForCreate?: boolean
   readonly runInScope?: (factory: () => unknown, setStop: (stop: () => void) => void) => unknown
   readonly reportRollbackError?: (failure: RollbackFailure) => void | PromiseLike<void>
-  readonly reportDisposalError?: (failure: { serviceId: string, error: unknown }) => void
+  readonly reportDisposalError?: (failure: { serviceId: string; error: unknown }) => void
 }
 
 type OwnInstance = (dispose: () => void) => void
@@ -72,7 +73,10 @@ export function onServiceDispose(callback: Cleanup): void {
   instance.callbacks.push(callback)
 }
 
-export function createServiceContainer<const R extends Registry>(registry: R, options?: ContainerOptions) {
+export function createServiceContainer<const R extends Registry>(
+  registry: R,
+  options?: ContainerOptions,
+) {
   const definitions = new Map(Object.entries(registry))
   const labels = new Map<Definition, string>()
   for (const [label, definition] of definitions) {
@@ -119,14 +123,16 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       const result = callback()
       // Promise.resolve reads a custom then getter synchronously.
       if (result) return Promise.resolve(result)
-    }
-    finally {
+    } finally {
       invokingCleanup = wasCleaning
       active = previous
     }
   }
 
-  function stopInstances(instances: Instance[], onError: (error: unknown, serviceId: string) => void) {
+  function stopInstances(
+    instances: Instance[],
+    onError: (error: unknown, serviceId: string) => void,
+  ) {
     for (const instance of instances) {
       instance.detachOwner?.()
       const stop = instance.stop
@@ -134,8 +140,7 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       if (!stop) continue
       try {
         invokeCleanup(stop)
-      }
-      catch (error) {
+      } catch (error) {
         onError(error, instance.label)
       }
     }
@@ -148,11 +153,14 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     try {
       if (options?.reportDisposalError) options.reportDisposalError({ error, serviceId })
       else disposalErrors.push(error)
-    }
-    catch (reportError) {
-      disposalErrors.push(new AggregateError([error, reportError], `Disposal error reporting failed for service "${serviceId}".`))
-    }
-    finally {
+    } catch (reportError) {
+      disposalErrors.push(
+        new AggregateError(
+          [error, reportError],
+          `Disposal error reporting failed for service "${serviceId}".`,
+        ),
+      )
+    } finally {
       reportingError = false
       active = previous
     }
@@ -165,7 +173,7 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       rollbacks.delete(completed)
     })
     for (let owner = instance.owner; owner; owner = owner.owner) {
-      const owned = owner.descendantRollbacks ??= new Set()
+      const owned = (owner.descendantRollbacks ??= new Set())
       owned.add(completed)
       owners.push(owned)
     }
@@ -181,7 +189,12 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     }
 
     const retain = (reportError: unknown) => {
-      rollbackErrors.push(new AggregateError([error, reportError], `Rollback error reporting failed for service "${serviceId}".`))
+      rollbackErrors.push(
+        new AggregateError(
+          [error, reportError],
+          `Rollback error reporting failed for service "${serviceId}".`,
+        ),
+      )
     }
     const previous = active
     active = undefined
@@ -189,14 +202,14 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     try {
       const result = report({ serviceId, initializationError, error })
       if (result) {
-        const pending = Promise.resolve(result).catch(retain).finally(() => pendingReports.delete(pending))
+        const pending = Promise.resolve(result)
+          .catch(retain)
+          .finally(() => pendingReports.delete(pending))
         pendingReports.add(pending)
       }
-    }
-    catch (reportError) {
+    } catch (reportError) {
       retain(reportError)
-    }
-    finally {
+    } finally {
       reportingError = false
       active = previous
     }
@@ -236,13 +249,20 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     try {
       try {
         const run = () => runFactory(definition, args)
-        value = options?.runInScope ? options.runInScope(run, stop => { instance.stop = stop }) : run()
-      }
-      finally {
+        value = options?.runInScope
+          ? options.runInScope(run, (stop) => {
+              instance.stop = stop
+            })
+          : run()
+      } finally {
         // Inspection of application values is outside the actual factory invocation.
         frame.executing = false
       }
-      if (value !== null && (typeof value === 'object' || typeof value === 'function') && 'then' in value) {
+      if (
+        value !== null &&
+        (typeof value === 'object' || typeof value === 'function') &&
+        'then' in value
+      ) {
         const then = value.then
         if (typeof then === 'function') {
           // Observe an already-started rejection without reading a custom then getter twice.
@@ -252,12 +272,10 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
         }
       }
       assertOpen()
-    }
-    catch (error) {
+    } catch (error) {
       rollback(instance, isShared, error)
       throw error
-    }
-    finally {
+    } finally {
       active = previous
     }
 
@@ -294,19 +312,25 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       throw new Error('Cannot resolve services while validating a factory result.')
     }
     if (!isShared && options?.requireOwnerForCreate && !active) {
-      throw new Error('Independent Nitro services require an active service factory owner. Create the service inside defineService().')
+      throw new Error(
+        'Independent Nitro services require an active service factory owner. Create the service inside defineService().',
+      )
     }
     const definition = definitions.get(key)
     if (!definition) throw new Error(`Unknown service "${key}" in the current runtime.`)
     if (!isShared && options?.runInScope && !active) {
-      if (!own) throw new Error('Independent Nuxt App services require an active Vue Effect Scope or service factory.')
+      if (!own)
+        throw new Error(
+          'Independent Nuxt App services require an active Vue Effect Scope or service factory.',
+        )
       const { instance, value } = initialize(definition, labels.get(definition)!, args, false)
       let end: (() => void) | undefined = () => disposeIndependent(instance)
-      instance.detachOwner = () => { end = undefined }
+      instance.detachOwner = () => {
+        end = undefined
+      }
       try {
         own(() => end?.())
-      }
-      catch (error) {
+      } catch (error) {
         disposeIndependent(instance)
         throw error
       }
@@ -318,10 +342,12 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
   function disposeIndependent(instance: Instance) {
     if (disposal || !roots.delete(instance)) return
     const ordered = disposalOrder([instance], false)
-    const pending = Promise.resolve().then(async () => {
-      await Promise.all(instance.descendantRollbacks ?? [])
-      await disposeInstances(ordered, invokeCleanup, reportDisposalError)
-    }).finally(() => individualDisposals.delete(pending))
+    const pending = Promise.resolve()
+      .then(async () => {
+        await Promise.all(instance.descendantRollbacks ?? [])
+        await disposeInstances(ordered, invokeCleanup, reportDisposalError)
+      })
+      .finally(() => individualDisposals.delete(pending))
     individualDisposals.add(pending)
     stopInstances(ordered, reportDisposalError)
   }
@@ -351,7 +377,10 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
       await disposeInstances(ordered, invokeCleanup, onError)
       await Promise.all(pendingReports)
       if (rollbackErrors.length || disposalErrors.length || errors.length) {
-        throw new AggregateError([...rollbackErrors.splice(0), ...disposalErrors.splice(0), ...errors], 'Service cleanup failed.')
+        throw new AggregateError(
+          [...rollbackErrors.splice(0), ...disposalErrors.splice(0), ...errors],
+          'Service cleanup failed.',
+        )
       }
     })
     if (options?.runInScope) stopInstances(ordered, onError)
@@ -363,7 +392,9 @@ export function createServiceContainer<const R extends Registry>(registry: R, op
     use<K extends SharedKey<R>>(key: K): Resolution<R[K]> {
       return resolveKey(key, true, []) as Resolution<R[K]>
     },
-    create<Request extends CreateRequest<R>>(...[key, ...args]: Request): Resolution<R[Request[0] & Key<R>]> {
+    create<Request extends CreateRequest<R>>(
+      ...[key, ...args]: Request
+    ): Resolution<R[Request[0] & Key<R>]> {
       return resolveKey(key, false, args) as Resolution<R[Request[0] & Key<R>]>
     },
     createScoped(key: Key<R>, args: unknown[], own?: OwnInstance): unknown {

@@ -2,15 +2,21 @@ import type { UpDiagnostic } from '../contracts/index.js'
 
 export type DiagnosticInput = Omit<UpDiagnostic, 'module' | 'severity'>
 
-export function diagnostic(module: string, severity: UpDiagnostic['severity'], input: DiagnosticInput): UpDiagnostic {
+export function diagnostic(
+  module: string,
+  severity: UpDiagnostic['severity'],
+  input: DiagnosticInput,
+): UpDiagnostic {
   return Object.freeze({
-    ...input, module, severity,
+    ...input,
+    module,
+    severity,
     ...(input.paths && { paths: Object.freeze([...input.paths]) }),
   })
 }
 
 export function formatDiagnostic(item: UpDiagnostic): string {
-  const paths = item.paths?.map(path => `\n  ${path}`).join('') ?? ''
+  const paths = item.paths?.map((path) => `\n  ${path}`).join('') ?? ''
   return `[${item.code}] ${item.message}${paths}`
 }
 

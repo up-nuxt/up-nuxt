@@ -8,7 +8,9 @@ declare module '@up-nuxt/kit/contracts' {
   }
 }
 
-interface Options { enabled?: boolean }
+interface Options {
+  enabled?: boolean
+}
 
 const example: NuxtModule<Options> = defineUpNuxtModule<Options>({
   name: 'example',
@@ -20,9 +22,10 @@ const example: NuxtModule<Options> = defineUpNuxtModule<Options>({
     up.capabilities.provide('test:value', '42')
     // @ts-expect-error The public context cannot register providers.
     useUpNuxt(nuxt).capabilities.provide('test:value', 1)
-    up.onReady(capabilities => {
+    up.onReady((capabilities) => {
       const answer: number = capabilities.require('test:value')
-      const sources: readonly FeatureScopeSource[] | undefined = capabilities.get('features:sources')
+      const sources: readonly FeatureScopeSource[] | undefined =
+        capabilities.get('features:sources')
       // @ts-expect-error Undeclared capabilities are not implicitly any.
       capabilities.get('test:missing')
       // @ts-expect-error Feature scope records are immutable.

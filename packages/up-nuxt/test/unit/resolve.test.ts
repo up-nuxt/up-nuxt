@@ -6,8 +6,12 @@ import type { ModuleOptions } from '../../src/module.js'
 describe('module selection', () => {
   it('only enables explicitly configured keys in minimal', () => {
     const features = { pages: { enabled: true } }
-    expect(resolveModules({ preset: 'minimal', features, services: {} }))
-      .toEqual(new Map<string, object>([['features', features], ['services', {}]]))
+    expect(resolveModules({ preset: 'minimal', features, services: {} })).toEqual(
+      new Map<string, object>([
+        ['features', features],
+        ['services', {}],
+      ]),
+    )
   })
 
   it('resolves each app independently', () => {
@@ -28,9 +32,11 @@ describe('module selection', () => {
 
   it('reports only conflicting leaf values', () => {
     const config = { components: { prefix: true, autoImport: true } }
-    expect(conflicts(config, {
-      components: { prefix: false, autoImport: true },
-      pages: { enabled: true },
-    })).toEqual(['components.prefix'])
+    expect(
+      conflicts(config, {
+        components: { prefix: false, autoImport: true },
+        pages: { enabled: true },
+      }),
+    ).toEqual(['components.prefix'])
   })
 })

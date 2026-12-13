@@ -10,7 +10,9 @@ it('reports each rollback error at occurrence without replacing the initializati
   const asyncError = new Error('async cleanup')
   const report = vi.fn(() => reported.promise)
   const child = defineService(() => {
-    onServiceDispose(() => { throw syncError })
+    onServiceDispose(() => {
+      throw syncError
+    })
   })
   let attempts = 0
   const root = defineService(() => {
@@ -29,14 +31,13 @@ it('reports each rollback error at occurrence without replacing the initializati
   let original: unknown
   try {
     container.use('root')
-  }
-  catch (error) {
+  } catch (error) {
     original = error
   }
   expect(original).toBe(initializationError)
   expect(report).not.toHaveBeenCalled()
   cleanup.resolve(undefined)
-  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
   expect(report.mock.calls).toEqual([
     [{ serviceId: 'root', initializationError, error: asyncError }],
     [{ serviceId: 'child', initializationError, error: syncError }],
@@ -45,7 +46,7 @@ it('reports each rollback error at occurrence without replacing the initializati
   const disposal = container.dispose()
   const finished = vi.fn()
   void disposal.then(finished)
-  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
   expect(finished).not.toHaveBeenCalled()
   reported.resolve(undefined)
   await disposal
@@ -59,10 +60,13 @@ it('blocks reporting reentry and retains cleanup and reporting failures for shut
   const asyncFailure = new Error('report rejected')
   const regular = defineService(() => 42)
   const failing = defineService(() => {
-    onServiceDispose(() => { throw cleanupError })
+    onServiceDispose(() => {
+      throw cleanupError
+    })
     throw initializationError
   })
-  const report = vi.fn()
+  const report = vi
+    .fn()
     .mockImplementationOnce(() => {
       expect(() => container.use('regular')).toThrow('during rollback error reporting')
       expect(() => container.dispose()).toThrow('during rollback error reporting')

@@ -7,7 +7,9 @@ it('awaits each App on an event once and removes the native listeners on normal 
   res.writableFinished = false
   const event = { node: { res } }
   const pending = Promise.withResolvers<undefined>()
-  const first = vi.fn(async () => { await pending.promise })
+  const first = vi.fn(async () => {
+    await pending.promise
+  })
   const second = vi.fn(async () => {})
   bindSsrClose(event, first)
   bindSsrClose(event, second)
@@ -32,8 +34,14 @@ it('awaits each App on an event once and removes the native listeners on normal 
 })
 
 it('marks a Nitro-only response closed without reading its Node response or creating a Promise', () => {
-  const node = vi.fn(() => { throw new Error('ordinary responses need no listeners') })
-  const event = { get node() { return node() } }
+  const node = vi.fn(() => {
+    throw new Error('ordinary responses need no listeners')
+  })
+  const event = {
+    get node() {
+      return node()
+    },
+  }
   expect(closeSsrApps(event)).toBeUndefined()
   expect(closeSsrApps(event)).toBeUndefined()
   expect(node).not.toHaveBeenCalled()
@@ -55,14 +63,15 @@ it('closes late registrations synchronously and observes failed cleanup without 
   const failure = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
     bindSsrClose(event, late)
-    bindSsrClose(event, async () => { throw new Error('private cleanup failure') })
+    bindSsrClose(event, async () => {
+      throw new Error('private cleanup failure')
+    })
     expect(late).toHaveBeenCalledOnce()
     expect(closeSsrApps(event)).toBe(completion)
     await completion
     pending.resolve(undefined)
     expect(failure.mock.calls).toEqual([['[up-nuxt/services] Late SSR App cleanup failed.']])
-  }
-  finally {
+  } finally {
     failure.mockRestore()
   }
 })

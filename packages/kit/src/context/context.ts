@@ -1,7 +1,12 @@
 import { useLogger, useNuxt, type NuxtLogger } from '@nuxt/kit'
 import type { Nuxt } from '@nuxt/schema'
 import type { CapabilityReader, CapabilityRegistry, UpDiagnostic } from '../contracts/index.js'
-import { diagnostic, formatDiagnostic, UpNuxtError, type DiagnosticInput } from '../diagnostics/index.js'
+import {
+  diagnostic,
+  formatDiagnostic,
+  UpNuxtError,
+  type DiagnosticInput,
+} from '../diagnostics/index.js'
 import { createCapabilities } from './capabilities.js'
 
 // The key stays stable across protocol changes so incompatible copies fail visibly.
@@ -41,9 +46,15 @@ function createContext(nuxt: Nuxt) {
   }
 
   const context: UpNuxtContext = Object.freeze({
-    get phase() { return phase },
-    get modules() { return Object.freeze([...modules.keys()]) },
-    get diagnostics() { return Object.freeze([...diagnostics]) },
+    get phase() {
+      return phase
+    },
+    get modules() {
+      return Object.freeze([...modules.keys()])
+    },
+    get diagnostics() {
+      return Object.freeze([...diagnostics])
+    },
     capabilities: registry.reader(failureFor('@up-nuxt/kit')),
   })
 
@@ -55,14 +66,21 @@ function createContext(nuxt: Nuxt) {
       }
     }
     assertCollecting()
-    if (modules.has(name)) fail({ code: 'DUPLICATE_MODULE', message: 'Module is already registered.' })
+    if (modules.has(name))
+      fail({ code: 'DUPLICATE_MODULE', message: 'Module is already registered.' })
     const callbacks: Consumer[] = []
     modules.set(name, callbacks)
     const logger = useLogger(name)
     return {
-      get phase() { return phase },
-      get modules() { return context.modules },
-      get diagnostics() { return context.diagnostics },
+      get phase() {
+        return phase
+      },
+      get modules() {
+        return context.modules
+      },
+      get diagnostics() {
+        return context.diagnostics
+      },
       capabilities: registry.forModule(name, fail),
       logger,
       onReady(callback) {

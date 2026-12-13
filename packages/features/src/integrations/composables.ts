@@ -235,7 +235,10 @@ export async function registerFeatureComposables(
             }),
           )
         } catch (templateError) {
-          useLogger('@up-nuxt/features').debug('Failed to regenerate revoked imports', templateError)
+          useLogger('@up-nuxt/features').debug(
+            'Failed to regenerate revoked imports',
+            templateError,
+          )
         }
       }
     }
@@ -246,7 +249,8 @@ export async function registerFeatureComposables(
         if (
           !lastFeatureFiles.has(file) &&
           !directories.some((dir) => contains(dir, file) || contains(file, dir))
-        ) return
+        )
+          return
         // Nuxt 4.7 can skip imports:extend when the event's target has an older
         // mtime than the last import scan. Check its filesystem identity anyway.
         try {

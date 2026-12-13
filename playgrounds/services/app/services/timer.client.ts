@@ -4,6 +4,8 @@ export default defineService((seconds: number) => {
     if (remaining.value > 0) remaining.value--
     else clearInterval(timer)
   }, 1000)
-  onServiceDispose(() => { clearInterval(timer) })
+  onServiceDispose(() => {
+    clearInterval(timer)
+  })
   return { remaining: readonly(remaining) }
 })

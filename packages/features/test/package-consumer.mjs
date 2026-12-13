@@ -12,7 +12,9 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 const project = fileURLToPath(new URL('..', import.meta.url))
 const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))
-const nuxtVersion = JSON.parse(await readFile(join(project, 'node_modules/nuxt/package.json'), 'utf8')).version
+const nuxtVersion = JSON.parse(
+  await readFile(join(project, 'node_modules/nuxt/package.json'), 'utf8'),
+).version
 const temporary = await mkdtemp(join(tmpdir(), 'up-nuxt-features-package-'))
 
 async function write(root, path, contents) {
@@ -25,42 +27,75 @@ async function verifyConsumer(tarball, enabled, storeDir) {
   const root = join(temporary, enabled ? 'with-sdk' : 'without-sdk')
   // Resolve the unpublished Kit from its distributable files in the isolated consumer.
   await write(root, 'pnpm-workspace.yaml', "overrides:\n  '@up-nuxt/kit': file:../kit.tgz\n")
-  await write(root, 'package.json', JSON.stringify({
-    name: enabled ? 'features-with-sdk' : 'features-without-sdk',
-    private: true,
-    type: 'module',
-    dependencies: {
-      [manifest.name]: `file:${tarball}`,
-      nuxt: nuxtVersion,
-      ...(enabled ? { '@openfeature/server-sdk': manifest.devDependencies['@openfeature/server-sdk'], h3: '1.15.11' } : {}),
-    },
-  }))
+  await write(
+    root,
+    'package.json',
+    JSON.stringify({
+      name: enabled ? 'features-with-sdk' : 'features-without-sdk',
+      private: true,
+      type: 'module',
+      dependencies: {
+        [manifest.name]: `file:${tarball}`,
+        nuxt: nuxtVersion,
+        ...(enabled
+          ? {
+              '@openfeature/server-sdk': manifest.devDependencies['@openfeature/server-sdk'],
+              h3: '1.15.11',
+            }
+          : {}),
+      },
+    }),
+  )
 
-  await run('pnpm', [
-    'install', '--prefer-offline', '--no-frozen-lockfile', '--ignore-scripts',
-    '--store-dir', storeDir,
-  ], { cwd: root, timeout: 60_000 })
+  await run(
+    'pnpm',
+    [
+      'install',
+      '--prefer-offline',
+      '--no-frozen-lockfile',
+      '--ignore-scripts',
+      '--store-dir',
+      storeDir,
+    ],
+    { cwd: root, timeout: 60_000 },
+  )
   const consumer = createRequire(join(root, 'package.json'))
   if (enabled) assert.ok(consumer.resolve('@openfeature/server-sdk'))
   else {
     assert.throws(() => consumer.resolve('@openfeature/server-sdk'), { code: 'MODULE_NOT_FOUND' })
-    const fromPackage = createRequire(join(await realpath(join(root, 'node_modules', manifest.name)), 'package.json'))
-    assert.throws(() => fromPackage.resolve('@openfeature/server-sdk'), { code: 'MODULE_NOT_FOUND' })
-    assert.doesNotMatch(await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'), /@openfeature\/server-sdk@/)
+    const fromPackage = createRequire(
+      join(await realpath(join(root, 'node_modules', manifest.name)), 'package.json'),
+    )
+    assert.throws(() => fromPackage.resolve('@openfeature/server-sdk'), {
+      code: 'MODULE_NOT_FOUND',
+    })
+    assert.doesNotMatch(
+      await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'),
+      /@openfeature\/server-sdk@/,
+    )
   }
 
-  await write(root, 'nuxt.config.ts', `export default defineNuxtConfig({
+  await write(
+    root,
+    'nuxt.config.ts',
+    `export default defineNuxtConfig({
   modules: ['@up-nuxt/features'],
   srcDir: 'app',
   compatibilityDate: '2026-11-17',
   devtools: false,
   nitro: { preset: 'node-listener' },
-  feature: { flags: ${enabled
-    ? "{ enabled: true, serverClient: './server/client.ts', bindings: { shop: { key: 'PRIVATE_PACKAGE_FLAG' } } }"
-    : "{ serverClient: './server/client.ts', bindings: { invalid: { key: 'unused' } } }"} },
-})`)
+  feature: { flags: ${
+    enabled
+      ? "{ enabled: true, serverClient: './server/client.ts', bindings: { shop: { key: 'PRIVATE_PACKAGE_FLAG' } } }"
+      : "{ serverClient: './server/client.ts', bindings: { invalid: { key: 'unused' } } }"
+  } },
+})`,
+  )
   await write(root, 'app/features/shop/components/Label.vue', '<template><p>shop</p></template>')
-  await write(root, 'server/client.ts', `
+  await write(
+    root,
+    'server/client.ts',
+    `
 import { OpenFeature, TypedInMemoryProvider } from '@openfeature/server-sdk'
 export default async function () {
   await OpenFeature.setProviderAndWait('package-probe', new TypedInMemoryProvider({
@@ -68,12 +103,20 @@ export default async function () {
   }))
   return OpenFeature.getClient('package-probe')
 }
-`)
-  await write(root, 'server/api/availability.ts', enabled
-    ? "import { isFeatureEnabled } from '@up-nuxt/features/server'; export default defineEventHandler(event => isFeatureEnabled(event, 'shop'))"
-    : 'export default defineEventHandler(() => true)')
-  await write(root, 'app/pages/index.vue', enabled
-    ? `<script setup lang="ts">
+`,
+  )
+  await write(
+    root,
+    'server/api/availability.ts',
+    enabled
+      ? "import { isFeatureEnabled } from '@up-nuxt/features/server'; export default defineEventHandler(event => isFeatureEnabled(event, 'shop'))"
+      : 'export default defineEventHandler(() => true)',
+  )
+  await write(
+    root,
+    'app/pages/index.vue',
+    enabled
+      ? `<script setup lang="ts">
 const enabled = useState('availability', () => false)
 if (import.meta.server) {
   const event = useRequestEvent()!
@@ -82,28 +125,49 @@ if (import.meta.server) {
 }
 </script>
 <template><p>{{ enabled ? 'package-ready' : 'package-off' }}</p></template>`
-    : '<template><p>package-ready</p></template>')
+      : '<template><p>package-ready</p></template>',
+  )
 
-  await write(root, 'consumer-types.ts', `
+  await write(
+    root,
+    'consumer-types.ts',
+    `
 import type { ModuleOptions } from '@up-nuxt/features'
 const options: ModuleOptions = { flags: { bindings: { shop: { key: 'flag', defaultValue: true } } } }
 // @ts-expect-error Binding defaults must be boolean.
 const invalid: ModuleOptions = { flags: { bindings: { shop: { key: 'flag', defaultValue: 'true' } } } }
-${enabled ? `import { isFeatureEnabled, type FeatureEvaluationContextResolver } from '@up-nuxt/features/server'
+${
+  enabled
+    ? `import { isFeatureEnabled, type FeatureEvaluationContextResolver } from '@up-nuxt/features/server'
 import type { H3Event } from 'h3'
 declare const event: H3Event
 const context: FeatureEvaluationContextResolver<H3Event> = event => ({ targetingKey: event.path })
-await isFeatureEnabled(event, 'shop', { context: await context(event) })` : ''}
-`)
-  await run(process.execPath, [
-    join(project, '../../node_modules/typescript/lib/tsc.js'),
-    '--noEmit', '--strict', '--skipLibCheck', '--module', 'NodeNext', 'consumer-types.ts',
-  ], { cwd: root })
+await isFeatureEnabled(event, 'shop', { context: await context(event) })`
+    : ''
+}
+`,
+  )
+  await run(
+    process.execPath,
+    [
+      join(project, '../../node_modules/typescript/lib/tsc.js'),
+      '--noEmit',
+      '--strict',
+      '--skipLibCheck',
+      '--module',
+      'NodeNext',
+      'consumer-types.ts',
+    ],
+    { cwd: root },
+  )
   await run('pnpm', ['exec', 'nuxt', 'build'], { cwd: root, maxBuffer: 4 * 1024 * 1024 })
   const publicDir = join(root, '.output/public')
   for (const name of await readdir(publicDir, { recursive: true })) {
     if (/\.(?:js|json|map|html)$/.test(name))
-      assert.doesNotMatch(await readFile(join(publicDir, name), 'utf8'), /PRIVATE_PACKAGE_FLAG|package-probe|openfeature\/server-sdk|FEATURE_FLAGS_UNAVAILABLE/)
+      assert.doesNotMatch(
+        await readFile(join(publicDir, name), 'utf8'),
+        /PRIVATE_PACKAGE_FLAG|package-probe|openfeature\/server-sdk|FEATURE_FLAGS_UNAVAILABLE/,
+      )
   }
 
   const { listener } = await import(pathToFileURL(join(root, '.output/server/index.mjs')).href)
@@ -111,13 +175,18 @@ await isFeatureEnabled(event, 'shop', { context: await context(event) })` : ''}
   await once(server, 'listening')
   try {
     const origin = `http://127.0.0.1:${server.address().port}`
-    assert.equal(await fetch(origin + '/api/availability').then((response) => response.json()), true)
+    assert.equal(
+      await fetch(origin + '/api/availability').then((response) => response.json()),
+      true,
+    )
     assert.match(await fetch(origin).then((response) => response.text()), /<p>package-ready<\/p>/)
   } finally {
     server.closeAllConnections()
     await promisify(server.close.bind(server))()
   }
-  console.log(`Packed consumer ${enabled ? 'with' : 'without'} OpenFeature passed types, build and HTTP checks.`)
+  console.log(
+    `Packed consumer ${enabled ? 'with' : 'without'} OpenFeature passed types, build and HTTP checks.`,
+  )
 }
 
 try {
@@ -129,7 +198,8 @@ try {
   const files = await readdir(temporary)
   const archive = files.find((name) => name !== 'kit.tgz' && name.endsWith('.tgz'))
   assert.ok(archive)
-  for (const enabled of [false, true]) await verifyConsumer(join(temporary, archive), enabled, storeDir)
+  for (const enabled of [false, true])
+    await verifyConsumer(join(temporary, archive), enabled, storeDir)
 } catch (error) {
   if (error.stdout) console.error(error.stdout)
   if (error.stderr) console.error(error.stderr)

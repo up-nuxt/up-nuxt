@@ -26,32 +26,54 @@ try {
   run(['pack', '--out', join(cwd, 'up-nuxt.tgz')], project)
 
   // Only the umbrella and the app's own peers are direct dependencies.
-  const version = async name => JSON.parse(await readFile(join(project, 'node_modules', name, 'package.json'), 'utf8')).version
+  const version = async (name) =>
+    JSON.parse(await readFile(join(project, 'node_modules', name, 'package.json'), 'utf8')).version
   const nuxt = await version('nuxt')
   const vue = await version('vue')
-  await writeFile(join(cwd, 'package.json'), JSON.stringify({
-    private: true, type: 'module',
-    dependencies: { 'up-nuxt': 'file:./up-nuxt.tgz', nuxt, vue },
-  }))
+  await writeFile(
+    join(cwd, 'package.json'),
+    JSON.stringify({
+      private: true,
+      type: 'module',
+      dependencies: { 'up-nuxt': 'file:./up-nuxt.tgz', nuxt, vue },
+    }),
+  )
   await writeFile(join(cwd, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }))
   for (const dir of ['app', 'features']) {
     await cp(join(project, '../../playgrounds/main', dir), join(cwd, dir), { recursive: true })
   }
-  await writeFile(join(cwd, 'nuxt.config.ts'), `export default defineNuxtConfig({
+  await writeFile(
+    join(cwd, 'nuxt.config.ts'),
+    `export default defineNuxtConfig({
     modules: ['up-nuxt'],
     compatibilityDate: '2026-12-08',
     devtools: false,
     telemetry: false,
     nitro: { preset: 'node-listener' },
-  })`)
+  })`,
+  )
   run(['install', '--ignore-scripts', '--prefer-offline'])
   await cp(join(project, 'test/unit/options.ts'), join(cwd, 'options.ts'))
-  execFileSync(process.execPath, [
-    join(project, '../../node_modules/typescript/bin/tsc'), '--strict', '--noEmit', '--skipLibCheck',
-    '--module', 'NodeNext', '--target', 'ES2024', 'options.ts',
-  ], { cwd, stdio: 'inherit' })
+  execFileSync(
+    process.execPath,
+    [
+      join(project, '../../node_modules/typescript/bin/tsc'),
+      '--strict',
+      '--noEmit',
+      '--skipLibCheck',
+      '--module',
+      'NodeNext',
+      '--target',
+      'ES2024',
+      'options.ts',
+    ],
+    { cwd, stdio: 'inherit' },
+  )
   run(['exec', 'nuxt', 'build'])
-  for (const [file, names] of [['imports.d.ts', ['useCounter', 'useLabelService']], ['components.d.ts', ['DemoCounter']]]) {
+  for (const [file, names] of [
+    ['imports.d.ts', ['useCounter', 'useLabelService']],
+    ['components.d.ts', ['DemoCounter']],
+  ]) {
     const declarations = await readFile(join(cwd, '.nuxt', file), 'utf8')
     for (const name of names) assert.ok(declarations.includes(name), name)
   }

@@ -10,7 +10,9 @@ interface Processing {
 const definition: ReturnType<typeof defineService<() => Processing>> = defineService(() => {
   const left = createWorkerService('left')
   const right = createService('worker', 'right')
-  onServiceDispose(() => { record('parent:cleanup') })
+  onServiceDispose(() => {
+    record('parent:cleanup')
+  })
   return { left, right, shared: useDatabaseService() }
 })
 

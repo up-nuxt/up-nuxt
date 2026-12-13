@@ -1,24 +1,40 @@
 import { expect, it, vi } from 'vitest'
 import type { ServiceDefinition } from '../../src/runtime/core/definition.js'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
-import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import {
+  createService,
+  defineService,
+  onServiceDispose,
+  useService,
+} from '../../src/runtime/index.js'
 
-function withGetter<Key extends PropertyKey, Value>(key: Key, get: () => Value): Readonly<Record<Key, Value>> {
-  return Object.defineProperty({}, key, { configurable: true, enumerable: true, get }) as Readonly<Record<Key, Value>>
+function withGetter<Key extends PropertyKey, Value>(
+  key: Key,
+  get: () => Value,
+): Readonly<Record<Key, Value>> {
+  return Object.defineProperty({}, key, { configurable: true, enumerable: true, get }) as Readonly<
+    Record<Key, Value>
+  >
 }
 
 it('rolls back a synchronous initialization cycle through an owned child and shared dependency', async () => {
   const calls: string[] = []
   const parent: ServiceDefinition<[], void> = defineService(() => {
-    onServiceDispose(() => { calls.push('parent') })
+    onServiceDispose(() => {
+      calls.push('parent')
+    })
     createService(child)
   })
   const intermediate = defineService(() => {
-    onServiceDispose(() => { calls.push('intermediate') })
+    onServiceDispose(() => {
+      calls.push('intermediate')
+    })
     useService(parent)
   })
   const child = defineService(() => {
-    onServiceDispose(() => { calls.push('child') })
+    onServiceDispose(() => {
+      calls.push('child')
+    })
     useService(intermediate)
   })
   const container = createServiceContainer({ parent, child, intermediate })
@@ -31,8 +47,9 @@ it('rolls back a synchronous initialization cycle through an owned child and sha
 
 it('allows an independent factory to read its own already-initialized shared definition', async () => {
   const reused = { value: 42 }
-  const definition: ServiceDefinition<[reusing?: boolean], typeof reused> =
-    defineService((reusing = false) => reusing ? useService(definition) : reused)
+  const definition: ServiceDefinition<[reusing?: boolean], typeof reused> = defineService(
+    (reusing = false) => (reusing ? useService(definition) : reused),
+  )
   const container = createServiceContainer({ definition })
   expect(container.use('definition')).toBe(reused)
   expect(container.create('definition', true)).toBe(reused)
@@ -65,18 +82,16 @@ it('blocks retry of a failed shared ancestor while its failed independent descen
     try {
       container.use('root')
       expect.unreachable('The first attempt must fail')
-    }
-    catch (error) {
+    } catch (error) {
       expect(error).toBe(original)
     }
     await started.promise
     expect(() => container.use('root')).toThrow('still rolling back')
     expect(attempts).toBe(1)
-  }
-  finally {
+  } finally {
     gate.resolve(undefined)
   }
-  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
   expect(container.use('root')).toBe(42)
   await container.dispose()
 })
@@ -86,7 +101,9 @@ it('releases only the failed owner’s child across containers that use the same
   let nextId = 0
   const resource = defineService(() => {
     const id = ++nextId
-    onServiceDispose(() => { cleaned.push(id) })
+    onServiceDispose(() => {
+      cleaned.push(id)
+    })
     return { id }
   })
   const failure = new Error('owner failed')
@@ -128,7 +145,9 @@ it('does not expose the surrounding factory through cleanup thenable inspection'
   const container = createServiceContainer({ child, root })
   expect(container.use('root')).toBe(42)
   await expect(container.dispose()).rejects.toMatchObject({
-    errors: [expect.objectContaining({ message: expect.stringContaining('synchronous service factory') })],
+    errors: [
+      expect.objectContaining({ message: expect.stringContaining('synchronous service factory') }),
+    ],
   })
   expect(then).not.toHaveBeenCalled()
   expect(registered).not.toHaveBeenCalled()
@@ -151,11 +170,13 @@ it('does not expose factory context while checking the returned value for a then
 
 it('rejects reentrant keyed resolution while inspecting a factory result', async () => {
   const inspected = vi.fn()
-  const service = defineService(() => withGetter('then', () => {
-    inspected()
-    expect(() => container.use('service')).toThrow('validating a factory result')
-    return undefined
-  }))
+  const service = defineService(() =>
+    withGetter('then', () => {
+      inspected()
+      expect(() => container.use('service')).toThrow('validating a factory result')
+      return undefined
+    }),
+  )
   const container = createServiceContainer({ service })
   expect(container.use('service')).toBe(container.use('service'))
   expect(inspected).toHaveBeenCalledOnce()
@@ -205,8 +226,7 @@ it('cannot carry synchronous factory context into a scheduled microtask or suspe
     queueMicrotask(() => {
       try {
         microtask.resolve(createService(target))
-      }
-      catch (error) {
+      } catch (error) {
         microtask.resolve(error)
       }
     })
@@ -237,34 +257,56 @@ it('cannot carry synchronous factory context into a scheduled microtask or suspe
 it('keeps a shared diamond live until all of its consumers and owned children are drained', async () => {
   const calls: string[] = []
   const dependency = defineService(() => {
-    onServiceDispose(() => { calls.push('dependency') })
+    onServiceDispose(() => {
+      calls.push('dependency')
+    })
   })
   const child = defineService(() => {
     useService(dependency)
-    onServiceDispose(() => { calls.push('child') })
+    onServiceDispose(() => {
+      calls.push('child')
+    })
   })
   const grandchildOwner = defineService(() => {
     createService(child)
-    onServiceDispose(() => { calls.push('child-owner') })
+    onServiceDispose(() => {
+      calls.push('child-owner')
+    })
   })
   const left = defineService(() => {
     useService(dependency)
     createService(grandchildOwner)
-    onServiceDispose(() => { calls.push('left') })
+    onServiceDispose(() => {
+      calls.push('left')
+    })
   })
   const right = defineService(() => {
     useService(dependency)
-    onServiceDispose(() => { calls.push('right') })
+    onServiceDispose(() => {
+      calls.push('right')
+    })
   })
   const top = defineService(() => {
     useService(left)
     useService(right)
-    onServiceDispose(() => { calls.push('top') })
+    onServiceDispose(() => {
+      calls.push('top')
+    })
   })
   const disconnected = defineService(() => {
-    onServiceDispose(() => { calls.push('disconnected') })
+    onServiceDispose(() => {
+      calls.push('disconnected')
+    })
   })
-  const container = createServiceContainer({ top, left, right, dependency, child, grandchildOwner, disconnected })
+  const container = createServiceContainer({
+    top,
+    left,
+    right,
+    dependency,
+    child,
+    grandchildOwner,
+    disconnected,
+  })
   container.use('top')
   container.use('disconnected')
   await container.dispose()
@@ -276,7 +318,15 @@ it('keeps a shared diamond live until all of its consumers and owned children ar
     ['child', 'dependency'],
     ['right', 'dependency'],
   ] as const
-  expect(calls.toSorted()).toEqual(['child', 'child-owner', 'dependency', 'disconnected', 'left', 'right', 'top'])
+  expect(calls.toSorted()).toEqual([
+    'child',
+    'child-owner',
+    'dependency',
+    'disconnected',
+    'left',
+    'right',
+    'top',
+  ])
   for (const [before, after] of orderedEdges) {
     expect(calls.indexOf(before)).toBeLessThan(calls.indexOf(after))
   }
@@ -305,10 +355,12 @@ it('publishes the shared result before a factory’s queued shutdown runs', asyn
 it('isolates overlapping shutdowns of containers that share a definition', async () => {
   const gate = Promise.withResolvers<undefined>()
   const failure = new Error('initialization failed')
-  const factory = vi.fn(() => ({})).mockImplementationOnce(() => {
-    onServiceDispose(() => gate.promise)
-    throw failure
-  })
+  const factory = vi
+    .fn(() => ({}))
+    .mockImplementationOnce(() => {
+      onServiceDispose(() => gate.promise)
+      throw failure
+    })
   const service = defineService(factory)
   const first = createServiceContainer({ service })
   const second = createServiceContainer({ service })
@@ -326,8 +378,7 @@ it('isolates overlapping shutdowns of containers that share a definition', async
     expect(firstFinished).not.toHaveBeenCalled()
     expect(live.use('service')).toBe(shared)
     expect(live.create('service')).not.toBe(shared)
-  }
-  finally {
+  } finally {
     gate.resolve(undefined)
     await Promise.all([firstDisposal, live.dispose()])
   }
@@ -341,7 +392,9 @@ it('waits for descendant rollback before shutting down a retained shared depende
   const calls: string[] = []
   const cleanupFailure = new Error('descendant cleanup failed')
   const dependency = defineService(() => {
-    onServiceDispose(() => { calls.push('dependency') })
+    onServiceDispose(() => {
+      calls.push('dependency')
+    })
   })
   const child = defineService(() => {
     useService(dependency)
@@ -368,9 +421,12 @@ it('waits for descendant rollback before shutting down a retained shared depende
 it('rejects a callable then getter and observes its rejection without reading the getter twice', async () => {
   const rejected = new Error('already-started promise')
   const then = vi.fn((_resolve: unknown, reject: (reason: Error) => void) => reject(rejected))
-  const getThen = vi.fn().mockReturnValueOnce(then).mockImplementation(() => {
-    throw new Error('the getter was read twice')
-  })
+  const getThen = vi
+    .fn()
+    .mockReturnValueOnce(then)
+    .mockImplementation(() => {
+      throw new Error('the getter was read twice')
+    })
   const value = withGetter('then', getThen)
   const cleanup = vi.fn()
   const service = defineService((): unknown => {

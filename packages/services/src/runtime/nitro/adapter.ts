@@ -23,7 +23,8 @@ const containers = new WeakMap<NitroApp, Container>()
 const reporting = new AsyncLocalStorage<true>()
 
 function assertOutsideReport() {
-  if (reporting.getStore()) throw new Error('Nitro service access is unavailable during service error reporting.')
+  if (reporting.getStore())
+    throw new Error('Nitro service access is unavailable during service error reporting.')
 }
 
 async function reportError(app: NitroApp, message: string, operation: 'rollback' | 'shutdown') {
@@ -32,12 +33,17 @@ async function reportError(app: NitroApp, message: string, operation: 'rollback'
   // Nitro captureError is fire-and-forget. Invoke the same error hook with an observable result.
   let delivered = false
   try {
-    await reporting.run(true, () => app.hooks.callHookWith(async (hooks, payload) => {
-      const results = await Promise.allSettled(hooks.map(async hook => hook(...payload)))
-      delivered = results.length > 0 && results.every(result => result.status === 'fulfilled')
-    }, 'error', ...args))
-  }
-  catch {
+    await reporting.run(true, () =>
+      app.hooks.callHookWith(
+        async (hooks, payload) => {
+          const results = await Promise.allSettled(hooks.map(async (hook) => hook(...payload)))
+          delivered = results.length > 0 && results.every((result) => result.status === 'fulfilled')
+        },
+        'error',
+        ...args,
+      ),
+    )
+  } catch {
     delivered = false
   }
   if (!delivered) console.error(`[up-nuxt/services] ${message}`)
@@ -58,7 +64,11 @@ export function installNitroServices(app: NitroApp, registry: Registry) {
     assertOutsideReport()
     closing ??= container.dispose().catch((error: unknown) => {
       const count = error instanceof AggregateError ? error.errors.length : 1
-      return reportError(app, `Shutdown completed with ${count} service lifecycle error(s).`, 'shutdown')
+      return reportError(
+        app,
+        `Shutdown completed with ${count} service lifecycle error(s).`,
+        'shutdown',
+      )
     })
     return closing
   })
@@ -70,13 +80,16 @@ function getContainer(getApp: () => NitroApp) {
   let app: NitroApp
   try {
     app = getApp()
-  }
-  catch {
-    throw new Error('Nitro services are unavailable before Nitro startup. Resolve them inside a server handler or plugin callback.')
+  } catch {
+    throw new Error(
+      'Nitro services are unavailable before Nitro startup. Resolve them inside a server handler or plugin callback.',
+    )
   }
   const container = containers.get(app)
   if (!container) {
-    throw new Error('Nitro services are unavailable until the @up-nuxt/services startup plugin has run.')
+    throw new Error(
+      'Nitro services are unavailable until the @up-nuxt/services startup plugin has run.',
+    )
   }
   return container
 }
@@ -87,5 +100,5 @@ export function useNitroService(getApp: () => NitroApp, id: string): unknown {
 
 export function createNitroService(getApp: () => NitroApp, id: string, args: unknown[]): unknown {
   // The generated Nitro declarations pair each identifier with the exact factory tuple.
-  return getContainer(getApp).create(id, ...args as never[])
+  return getContainer(getApp).create(id, ...(args as never[]))
 }

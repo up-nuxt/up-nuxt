@@ -6,7 +6,7 @@ export default defineService((name: string) => {
   let count = 0
   onServiceDispose(async () => {
     record(`worker:${name}:start`)
-    await new Promise<void>(resolve => setImmediate(resolve))
+    await new Promise<void>((resolve) => setImmediate(resolve))
     record(`worker:${name}:end`)
   })
   return { name, database, run: () => ++count }

@@ -44,8 +44,7 @@ export function disposalOrder(roots: Iterable<Instance>, includeShared: boolean)
       if (next.done) {
         ordered.push(frame.instance)
         stack.pop()
-      }
-      else if (!visited.has(next.value)) {
+      } else if (!visited.has(next.value)) {
         visited.add(next.value)
         stack.push({ instance: next.value, edges: edges(next.value) })
       }
@@ -80,12 +79,13 @@ export function disposeInstances(
       try {
         const pending = invoke(callback)
         if (pending) {
-          return pending.catch((error: unknown) => {
-            onError(error, serviceId)
-          }).then(drain)
+          return pending
+            .catch((error: unknown) => {
+              onError(error, serviceId)
+            })
+            .then(drain)
         }
-      }
-      catch (error) {
+      } catch (error) {
         onError(error, serviceId)
       }
     }

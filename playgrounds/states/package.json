@@ -8,9 +8,9 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
+    "@nuxt/devtools": "catalog:",
     "@up-nuxt/states": "workspace:*",
     "nuxt": "catalog:",
-    "vue": "catalog:",
-    "@nuxt/devtools": "catalog:"
+    "vue": "catalog:"
   }
 }

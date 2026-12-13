@@ -22,9 +22,9 @@ async function check(overrides, expected, verify) {
   })
   try {
     const installed = nuxt.options._installedModules
-      .map(mod => mod.meta.name)
-      .filter(name => name?.startsWith('@up-nuxt/'))
-    assert.deepEqual(installed.sort(), expected.map(key => `@up-nuxt/${key}`).sort())
+      .map((mod) => mod.meta.name)
+      .filter((name) => name?.startsWith('@up-nuxt/'))
+    assert.deepEqual(installed.sort(), expected.map((key) => `@up-nuxt/${key}`).sort())
     if (installed.length) {
       const context = useUpNuxt(nuxt)
       assert.equal(context.phase, 'ready')
@@ -42,7 +42,7 @@ test('zero config enables the original three modules', () => check({}, keys))
 
 for (let mask = 0; mask < 8; mask++) {
   const enabled = keys.filter((_, index) => mask & (1 << index))
-  const up = Object.fromEntries(keys.map(key => [key, enabled.includes(key)]))
+  const up = Object.fromEntries(keys.map((key) => [key, enabled.includes(key)]))
   test(`explicit selection: ${enabled.join(', ') || 'none'}`, () => check({ up }, enabled))
 }
 
@@ -52,19 +52,28 @@ test('minimal is opt-in including empty option objects', () =>
 test('inline preset is resolved before child modules', () =>
   check({ modules: [['up-nuxt', { preset: 'minimal' }]] }, []))
 
-for (const modules of [['up-nuxt', '@up-nuxt/features'], ['@up-nuxt/features', 'up-nuxt']]) {
+for (const modules of [
+  ['up-nuxt', '@up-nuxt/features'],
+  ['@up-nuxt/features', 'up-nuxt'],
+]) {
   test(`single installation and config precedence: ${modules.join(', ')}`, () =>
-    check({
-      modules,
-      feature: { components: { prefix: true, autoImport: false } },
-      up: { preset: 'minimal', features: { components: { prefix: false } } },
-    }, ['features'], options => {
-      assert.deepEqual(options.feature.components, { autoImport: false, prefix: false })
-    }))
+    check(
+      {
+        modules,
+        feature: { components: { prefix: true, autoImport: false } },
+        up: { preset: 'minimal', features: { components: { prefix: false } } },
+      },
+      ['features'],
+      (options) => {
+        assert.deepEqual(options.feature.components, { autoImport: false, prefix: false })
+      },
+    ))
 }
 
 test('supports projects with srcDir at the root by disabling the overlapping app feature root', () =>
   check({ srcDir: '.', up: { features: { roots: { app: false } } } }, keys))
 
 test('disabling a managed module leaves an explicit standalone installation alone', () =>
-  check({ modules: ['up-nuxt', '@up-nuxt/states'], up: { preset: 'minimal', states: false } }, ['states']))
+  check({ modules: ['up-nuxt', '@up-nuxt/states'], up: { preset: 'minimal', states: false } }, [
+    'states',
+  ]))

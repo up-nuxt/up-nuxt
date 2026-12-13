@@ -7,18 +7,19 @@ export interface ServiceDefinition<Args extends unknown[], Result> {
 export type Definition = ServiceDefinition<never[], unknown>
 export type SharedDefinition = ServiceDefinition<[], unknown>
 
-export type ServiceArgs<D> =
-  D extends ServiceDefinition<infer Args, unknown> ? Args : never
+export type ServiceArgs<D> = D extends ServiceDefinition<infer Args, unknown> ? Args : never
 
-export type Resolution<D> =
-  D extends ServiceDefinition<never[], infer Result> ? Result : never
+export type Resolution<D> = D extends ServiceDefinition<never[], infer Result> ? Result : never
 
 type Factory = (...args: never[]) => unknown
 
 type CallableThen<Result> = Result extends { then?: infer Then } ? Extract<Then, Factory> : never
 // An inferred any would bypass the structural thenable check.
-type SyncResult<Result> = 0 extends (1 & Result) ? never
-  : CallableThen<Result> extends never ? unknown : never
+type SyncResult<Result> = 0 extends 1 & Result
+  ? never
+  : CallableThen<Result> extends never
+    ? unknown
+    : never
 
 export function defineService<F extends Factory>(
   factory: F & SyncResult<ReturnType<F>>,

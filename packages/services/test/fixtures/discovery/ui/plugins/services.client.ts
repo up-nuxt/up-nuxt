@@ -4,7 +4,8 @@ import { useFixtureCounterService, useService } from '#up-nuxt/services/app/clie
 export default defineNuxtPlugin({
   dependsOn: ['up-nuxt/services:app'],
   setup() {
-    if (useFixtureCounterService() !== useService('fixture-counter')) throw new Error('Explicit browser service unavailable')
+    if (useFixtureCounterService() !== useService('fixture-counter'))
+      throw new Error('Explicit browser service unavailable')
     console.info('APP_FIXTURE:client-entry')
   },
 })

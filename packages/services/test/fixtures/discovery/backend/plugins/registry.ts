@@ -3,8 +3,9 @@ import { useCounterService, useDatabaseService } from '#up-nuxt/services/nitro'
 import { record, reportResults } from '../utils/fixture-state'
 
 function probeModuleScope() {
-  try { useDatabaseService() }
-  catch (error) {
+  try {
+    useDatabaseService()
+  } catch (error) {
     if (error instanceof Error && error.message.includes('before Nitro startup')) return true
     throw error
   }
@@ -25,15 +26,21 @@ export default defineNitroPlugin((app) => {
       await Promise.resolve()
       try {
         useDatabaseService()
-      }
-      catch (reason) {
-        reportResults.push(reason instanceof Error && reason.message.includes('error reporting') ? 'resolution blocked' : 'wrong error')
+      } catch (reason) {
+        reportResults.push(
+          reason instanceof Error && reason.message.includes('error reporting')
+            ? 'resolution blocked'
+            : 'wrong error',
+        )
       }
       try {
         await app.hooks.callHook('close')
-      }
-      catch (reason) {
-        reportResults.push(reason instanceof Error && reason.message.includes('error reporting') ? 'disposal blocked' : 'wrong error')
+      } catch (reason) {
+        reportResults.push(
+          reason instanceof Error && reason.message.includes('error reporting')
+            ? 'disposal blocked'
+            : 'wrong error',
+        )
       }
       if (++rollbackReports === 1) throw new Error('SECRET_FIXTURE_REPORTER')
     }

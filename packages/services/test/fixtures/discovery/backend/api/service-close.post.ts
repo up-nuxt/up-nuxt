@@ -4,8 +4,9 @@ import { initializationError } from '../utils/fixture-state'
 
 export default defineEventHandler(async (event) => {
   if ('rollback' in getQuery(event)) {
-    try { useFlakyService() }
-    catch (error) {
+    try {
+      useFlakyService()
+    } catch (error) {
       if (error !== initializationError) throw error
     }
   }
@@ -14,8 +15,7 @@ export default defineEventHandler(async (event) => {
   try {
     useDatabaseService()
     return { closed: false }
-  }
-  catch (error) {
+  } catch (error) {
     return { closed: error instanceof Error && error.message.includes('disposing or disposed') }
   }
 })

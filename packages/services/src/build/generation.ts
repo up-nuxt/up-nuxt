@@ -3,49 +3,59 @@ import type { DiscoveredService } from './discovery.js'
 
 export function importSpecifier(path: string): string {
   if (/[#?]/.test(path) || (sep !== '\\' && path.includes('\\'))) {
-    throw new Error(`[up-nuxt/services] Cannot generate a portable import for "${path}". Avoid #, ? and literal backslashes in service paths.`)
+    throw new Error(
+      `[up-nuxt/services] Cannot generate a portable import for "${path}". Avoid #, ? and literal backslashes in service paths.`,
+    )
   }
   return JSON.stringify(path.split(sep).join('/'))
 }
 
 export function generateRegistry(
   services: readonly DiscoveredService[],
-  types?: { definitions: string, container: string },
+  types?: { definitions: string; container: string },
 ): string {
-  const imports = services.map((service, index) => `import service${index} from ${importSpecifier(service.file)}`)
-  const registered = services.map((service, index) => `  ${JSON.stringify(service.id)}: service${index},`)
-  const accessors = services.flatMap(service => [
+  const imports = services.map(
+    (service, index) => `import service${index} from ${importSpecifier(service.file)}`,
+  )
+  const registered = services.map(
+    (service, index) => `  ${JSON.stringify(service.id)}: service${index},`,
+  )
+  const accessors = services.flatMap((service) => [
     `    ${service.useName}: binding.use(${JSON.stringify(service.id)}),`,
     `    ${service.createName}: binding.create(${JSON.stringify(service.id)}),`,
   ])
-  const metadata = services.flatMap(service => [
+  const metadata = services.flatMap((service) => [
     `  { name: '${service.useName}', id: '${service.id}', operation: 'use' },`,
     `  { name: '${service.createName}', id: '${service.id}', operation: 'create' },`,
   ])
   const bindingName = services.length ? 'binding' : '_binding'
 
   return [
-    ...(types ? [
-      `import type { Definition, Resolution, ServiceArgs, SharedDefinition } from ${importSpecifier(types.definitions)}`,
-      `import type { createServiceContainer } from ${importSpecifier(types.container)}`,
-    ] : []),
+    ...(types
+      ? [
+          `import type { Definition, Resolution, ServiceArgs, SharedDefinition } from ${importSpecifier(types.definitions)}`,
+          `import type { createServiceContainer } from ${importSpecifier(types.container)}`,
+        ]
+      : []),
     ...imports,
     '',
     'export const registry = Object.freeze({',
     ...registered,
     types ? '} satisfies Record<string, Definition>)' : '})',
-    ...(types ? [
-      '',
-      'export type Registry = typeof registry',
-      'export type ServiceId = keyof Registry',
-      'export type Container = ReturnType<typeof createServiceContainer<Registry>>',
-      'type SharedAccessor<D> = [D] extends [SharedDefinition] ? () => Resolution<D> : never',
-      '',
-      'export interface AccessorBinding {',
-      '  use<K extends ServiceId>(id: K): SharedAccessor<Registry[K]>',
-      '  create<K extends ServiceId>(id: K): (...args: ServiceArgs<Registry[K]>) => Resolution<Registry[K]>',
-      '}',
-    ] : []),
+    ...(types
+      ? [
+          '',
+          'export type Registry = typeof registry',
+          'export type ServiceId = keyof Registry',
+          'export type Container = ReturnType<typeof createServiceContainer<Registry>>',
+          'type SharedAccessor<D> = [D] extends [SharedDefinition] ? () => Resolution<D> : never',
+          '',
+          'export interface AccessorBinding {',
+          '  use<K extends ServiceId>(id: K): SharedAccessor<Registry[K]>',
+          '  create<K extends ServiceId>(id: K): (...args: ServiceArgs<Registry[K]>) => Resolution<Registry[K]>',
+          '}',
+        ]
+      : []),
     '',
     `export function bindAccessors(${bindingName}${types ? ': AccessorBinding' : ''}) {`,
     '  return {',
@@ -76,15 +86,22 @@ export const appAccessorsId = '#up-nuxt/services/app'
 
 export function accessorNames(services: readonly DiscoveredService[]) {
   return [
-    'defineService', 'onServiceDispose', 'useService', 'createService',
-    ...services.flatMap(service => [service.useName, service.createName]),
+    'defineService',
+    'onServiceDispose',
+    'useService',
+    'createService',
+    ...services.flatMap((service) => [service.useName, service.createName]),
   ]
 }
 
 export function generateAccessors(
-  services: readonly DiscoveredService[], runtime: string, adapter: string, host: 'App' | 'Nitro',
+  services: readonly DiscoveredService[],
+  runtime: string,
+  adapter: string,
+  host: 'App' | 'Nitro',
 ): string {
-  const [context, contextSource] = host === 'App' ? ['tryUseNuxtApp', '#app'] : ['useNitroApp', 'nitropack/runtime']
+  const [context, contextSource] =
+    host === 'App' ? ['tryUseNuxtApp', '#app'] : ['useNitroApp', 'nitropack/runtime']
   return [
     `import { ${context} } from "${contextSource}"`,
     `import { use${host}Service, create${host}Service } from ${importSpecifier(adapter)}`,
@@ -100,7 +117,11 @@ export function generateAccessors(
   ].join('\n')
 }
 
-export function generateAppPlugin(adapter: string, mode: 'client' | 'server', response: string): string {
+export function generateAppPlugin(
+  adapter: string,
+  mode: 'client' | 'server',
+  response: string,
+): string {
   return [
     'import { defineNuxtPlugin } from "#app"',
     `import { registry } from "#build/services/${mode === 'client' ? 'browser' : 'ssr'}"`,
@@ -128,7 +149,10 @@ export function generateNitroPlugin(adapter: string): string {
 }
 
 export function generateAccessorTypes(
-  id: string, services: readonly DiscoveredService[], runtime: string, definitions: string,
+  id: string,
+  services: readonly DiscoveredService[],
+  runtime: string,
+  definitions: string,
   genericServices = services,
 ): string {
   const definitionTypes = `import(${importSpecifier(definitions)})`
@@ -140,7 +164,10 @@ export function generateAccessorTypes(
     `  type Result<D> = ${definitionTypes}.Resolution<D>`,
     `  type Shared<D> = [D] extends [${definitionTypes}.SharedDefinition] ? true : false`,
     '  interface Registry {',
-    ...services.map(({ id, file }) => `    ${JSON.stringify(id)}: typeof import(${importSpecifier(file)}).default`),
+    ...services.map(
+      ({ id, file }) =>
+        `    ${JSON.stringify(id)}: typeof import(${importSpecifier(file)}).default`,
+    ),
     '  }',
     `  type Key = ${genericServices === services ? 'keyof Registry' : genericServices.map(({ id }) => JSON.stringify(id)).join(' | ') || 'never'}`,
     '  type CreateRequest<K extends Key> = K extends Key ? [id: K, ...args: Args<Registry[K]>] : never',

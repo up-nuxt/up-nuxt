@@ -92,57 +92,66 @@ async function buildWithMembership(nuxt: Nuxt) {
   return snapshot
 }
 
-it('includes feature scopes in the correct generated TypeScript projects', { timeout }, async () => {
-  const appPage = 'domains/(workspace)/app/pages/index.vue'
-  const serverRoute = 'domains/(workspace)/server/api/status.get.ts'
-  const appHelper = 'app/features/tools/composables/useTool.ts'
-  const serverHelper = 'server/features/tools/utils/tool.ts'
-  const nativeApp = 'app/pages/about.vue'
-  const nativeServer = 'server/api/native.get.ts'
-  await fixture(
-    {
-      [appPage]: page,
-      [serverRoute]: 'export default defineEventHandler(() => true)',
-      [appHelper]: 'export const useTool = () => useRoute()',
-      [serverHelper]: 'export const tool = true',
-      [nativeApp]: page,
-      [nativeServer]: 'export default defineEventHandler(() => true)',
-      'custom-app/file.ts': 'export {}',
-      'custom-server/file.ts': 'export {}',
-    },
-    async (root) => {
-      await promisify(execFile)(process.execPath, [
-        join(project, 'node_modules/nuxt/bin/nuxt.mjs'),
-        'prepare',
-        root,
-      ])
-      function files(scope: string) {
-        const config = join(root, '.generated', `tsconfig.${scope}.json`)
-        const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
-          ...ts.sys,
-          onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-            throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-          },
-        }, undefined, undefined, [
-          { extension: '.vue', isMixedContent: true, scriptKind: ts.ScriptKind.Deferred },
+it(
+  'includes feature scopes in the correct generated TypeScript projects',
+  { timeout },
+  async () => {
+    const appPage = 'domains/(workspace)/app/pages/index.vue'
+    const serverRoute = 'domains/(workspace)/server/api/status.get.ts'
+    const appHelper = 'app/features/tools/composables/useTool.ts'
+    const serverHelper = 'server/features/tools/utils/tool.ts'
+    const nativeApp = 'app/pages/about.vue'
+    const nativeServer = 'server/api/native.get.ts'
+    await fixture(
+      {
+        [appPage]: page,
+        [serverRoute]: 'export default defineEventHandler(() => true)',
+        [appHelper]: 'export const useTool = () => useRoute()',
+        [serverHelper]: 'export const tool = true',
+        [nativeApp]: page,
+        [nativeServer]: 'export default defineEventHandler(() => true)',
+        'custom-app/file.ts': 'export {}',
+        'custom-server/file.ts': 'export {}',
+      },
+      async (root) => {
+        await promisify(execFile)(process.execPath, [
+          join(project, 'node_modules/nuxt/bin/nuxt.mjs'),
+          'prepare',
+          root,
         ])
-        expect(parsed?.errors).toEqual([])
-        return parsed?.fileNames ?? []
-      }
-      const appFiles = files('app')
-      const serverFiles = files('server')
-      for (const path of [appPage, appHelper, nativeApp, 'custom-app/file.ts'])
-        expect(appFiles).toContain(join(root, path))
-      for (const path of [serverRoute, serverHelper, nativeServer, 'custom-server/file.ts'])
-        expect(serverFiles).toContain(join(root, path))
-      expect(appFiles).not.toContain(join(root, serverRoute))
-      expect(serverFiles).not.toContain(join(root, appPage))
-    },
-    `typesDir: '.generated', feature: { roots: { general: 'domains' } },
+        function files(scope: string) {
+          const config = join(root, '.generated', `tsconfig.${scope}.json`)
+          const parsed = ts.getParsedCommandLineOfConfigFile(
+            config,
+            {},
+            {
+              ...ts.sys,
+              onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+                throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
+              },
+            },
+            undefined,
+            undefined,
+            [{ extension: '.vue', isMixedContent: true, scriptKind: ts.ScriptKind.Deferred }],
+          )
+          expect(parsed?.errors).toEqual([])
+          return parsed?.fileNames ?? []
+        }
+        const appFiles = files('app')
+        const serverFiles = files('server')
+        for (const path of [appPage, appHelper, nativeApp, 'custom-app/file.ts'])
+          expect(appFiles).toContain(join(root, path))
+        for (const path of [serverRoute, serverHelper, nativeServer, 'custom-server/file.ts'])
+          expect(serverFiles).toContain(join(root, path))
+        expect(appFiles).not.toContain(join(root, serverRoute))
+        expect(serverFiles).not.toContain(join(root, appPage))
+      },
+      `typesDir: '.generated', feature: { roots: { general: 'domains' } },
       typescript: { tsConfig: { include: ['../custom-app/**/*'] } },
       nitro: { typescript: { tsConfig: { include: ['../custom-server/**/*'] } } },`,
-  )
-})
+    )
+  },
+)
 
 it.each([true, false])(
   'emits equivalent Nuxt page trees for native and Feature-only applications (legacy URLs: %s)',

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createServiceContainer } from '../../src/runtime/core/container.js'
-import { createService, defineService, onServiceDispose, useService } from '../../src/runtime/index.js'
+import {
+  createService,
+  defineService,
+  onServiceDispose,
+  useService,
+} from '../../src/runtime/index.js'
 
 describe('service lifecycle', () => {
   it('awaits asynchronous callbacks in reverse registration order', async () => {
@@ -8,7 +13,9 @@ describe('service lifecycle', () => {
     const gate = Promise.withResolvers<undefined>()
     const started = Promise.withResolvers<undefined>()
     const service = defineService(() => {
-      onServiceDispose(() => { calls.push('first') })
+      onServiceDispose(() => {
+        calls.push('first')
+      })
       onServiceDispose(async () => {
         calls.push('start')
         started.resolve(undefined)
@@ -29,16 +36,22 @@ describe('service lifecycle', () => {
   it('cleans up consumers, owned children, and shared dependencies in dependency order', async () => {
     const calls: string[] = []
     const dependency = defineService(() => {
-      onServiceDispose(() => { calls.push('dependency') })
+      onServiceDispose(() => {
+        calls.push('dependency')
+      })
       return {}
     })
     const child = defineService((name: string) => {
       const shared = useService(dependency)
-      onServiceDispose(() => { calls.push(name) })
+      onServiceDispose(() => {
+        calls.push(name)
+      })
       return { shared }
     })
     const parent = defineService(() => {
-      onServiceDispose(() => { calls.push('parent') })
+      onServiceDispose(() => {
+        calls.push('parent')
+      })
       return createService(child, 'child')
     })
     const container = createServiceContainer({ parent, child, dependency })
@@ -55,8 +68,12 @@ describe('service lifecycle', () => {
     const cleanup = vi.fn()
     const service = defineService(() => {
       onServiceDispose(cleanup)
-      onServiceDispose(() => { throw sync })
-      onServiceDispose(async () => { throw async })
+      onServiceDispose(() => {
+        throw sync
+      })
+      onServiceDispose(async () => {
+        throw async
+      })
     })
     const container = createServiceContainer({ service })
     container.use('service')
@@ -72,12 +89,16 @@ describe('service lifecycle', () => {
     const failure = new Error('init failed')
     const cleanupFailure = new Error('rollback failed')
     const dependency = defineService(() => {
-      onServiceDispose(() => { calls.push('shared') })
+      onServiceDispose(() => {
+        calls.push('shared')
+      })
       return {}
     })
     const child = defineService(() => {
       useService(dependency)
-      onServiceDispose(() => { calls.push('child') })
+      onServiceDispose(() => {
+        calls.push('child')
+      })
     })
     const parent = defineService(() => {
       createService(child)
@@ -111,7 +132,9 @@ describe('service lifecycle', () => {
 
   it('shares one disposal across repeated and concurrent calls', async () => {
     const cleanup = vi.fn()
-    const service = defineService(() => { onServiceDispose(cleanup) })
+    const service = defineService(() => {
+      onServiceDispose(cleanup)
+    })
     const container = createServiceContainer({ service })
     container.use('service')
     const first = container.dispose()
@@ -154,7 +177,9 @@ describe('service lifecycle', () => {
     const container = createServiceContainer({ service })
     container.use('service')
     await expect(container.dispose()).rejects.toMatchObject({
-      errors: [expect.objectContaining({ message: 'A service cleanup cannot dispose its own container.' })],
+      errors: [
+        expect.objectContaining({ message: 'A service cleanup cannot dispose its own container.' }),
+      ],
     })
     expect(cleanup).toHaveBeenCalledOnce()
   })
@@ -167,7 +192,9 @@ describe('retry after rollback', () => {
     const shared = defineService(() => {
       if (locked) throw new Error('resource is locked')
       locked = true
-      onServiceDispose(() => { locked = false })
+      onServiceDispose(() => {
+        locked = false
+      })
       if (first) {
         first = false
         throw new Error('first failed')
@@ -206,11 +233,16 @@ it('drains a deep chain of shared instances in dependency order', async () => {
   const cleaned: number[] = []
   const definitions = Array.from({ length: count }, (_, index) =>
     defineService(() => {
-      onServiceDispose(() => { cleaned.push(index) })
+      onServiceDispose(() => {
+        cleaned.push(index)
+      })
       const next = definitions[index + 1]
       if (next) useService(next)
-    }))
-  const registry = Object.fromEntries(definitions.map((definition, index) => [String(index), definition]))
+    }),
+  )
+  const registry = Object.fromEntries(
+    definitions.map((definition, index) => [String(index), definition]),
+  )
   const container = createServiceContainer(registry)
   for (let index = count - 1; index >= 0; index--) container.use(String(index))
   await container.dispose()
@@ -220,10 +252,12 @@ it('drains a deep chain of shared instances in dependency order', async () => {
 it('shares an asynchronous rollback barrier across aliases and clears it after cleanup', async () => {
   const gate = Promise.withResolvers<undefined>()
   const failure = new Error('initialization failed')
-  const factory = vi.fn(() => ({})).mockImplementationOnce(() => {
-    onServiceDispose(() => gate.promise)
-    throw failure
-  })
+  const factory = vi
+    .fn(() => ({}))
+    .mockImplementationOnce(() => {
+      onServiceDispose(() => gate.promise)
+      throw failure
+    })
   const service = defineService(factory)
   const container = createServiceContainer({ first: service, alias: service })
 
@@ -231,19 +265,17 @@ it('shares an asynchronous rollback barrier across aliases and clears it after c
   try {
     try {
       container.use('first')
-    }
-    catch (error) {
+    } catch (error) {
       original = error
     }
     expect(original).toBe(failure)
     expect(() => container.use('alias')).toThrow('still rolling back')
     expect(factory).toHaveBeenCalledOnce()
-  }
-  finally {
+  } finally {
     gate.resolve(undefined)
   }
 
-  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
   expect(container.use('alias')).toBe(container.use('first'))
   expect(factory).toHaveBeenCalledTimes(2)
   await container.dispose()

@@ -27,13 +27,17 @@ export async function registerFeatureFlags(
       )
   }
 
-  const runtime = await findPath(resolve(runtimeDirectory, 'server/plugin'), { extensions, alias: {} })
+  const runtime = await findPath(resolve(runtimeDirectory, 'server/plugin'), {
+    extensions,
+    alias: {},
+  })
   if (!runtime) throw new Error('[FEATURE_FLAGS_RUNTIME] Nitro availability plugin was not found.')
 
   let table: readonly DeclarationAvailability[] | undefined
   // Nuxt generates the app templates and publishes finalized Pages membership
   // before build:before. Keep the projection fixed for this boot.
-  const getTable = () => (table ??= compileFlagBindings(registry, bindings, getRouteMembership(nuxt)))
+  const getTable = () =>
+    (table ??= compileFlagBindings(registry, bindings, getRouteMembership(nuxt)))
   nuxt.hook('build:before', () => {
     getTable()
   })

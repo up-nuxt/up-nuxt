@@ -8,9 +8,15 @@ import { basename, delimiter, join, resolve } from 'node:path'
 
 export async function browserExecutable() {
   const configured = process.env.SERVICES_BROWSER
-  const candidates = configured && basename(configured) === configured
-    ? (process.env.PATH ?? '').split(delimiter).filter(Boolean).map(dir => resolve(dir, configured))
-    : configured ? [configured] : undefined
+  const candidates =
+    configured && basename(configured) === configured
+      ? (process.env.PATH ?? '')
+          .split(delimiter)
+          .filter(Boolean)
+          .map((dir) => resolve(dir, configured))
+      : configured
+        ? [configured]
+        : undefined
   for (const path of candidates ?? [
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/chromium',
@@ -19,17 +25,28 @@ export async function browserExecutable() {
     try {
       await access(path, constants.X_OK)
       if ((await stat(path)).isFile()) return path
+    } catch {
+      /* Try the next system installation. */
     }
-    catch { /* Try the next system installation. */ }
   }
 }
 
 export async function verifyAppBrowser(binary, url) {
   const profile = await mkdtemp(join(tmpdir(), 'services-browser-'))
-  const browser = spawn(binary, [
-    '--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--disable-background-networking', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  const browser = spawn(
+    binary,
+    [
+      '--headless',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  )
   const exited = once(browser, 'close')
   const ready = Promise.withResolvers()
   let browserLog = ''
@@ -39,15 +56,22 @@ export async function verifyAppBrowser(binary, url) {
     if (address) ready.resolve(address[1])
   })
   browser.once('error', ready.reject)
-  const startup = setTimeout(() => ready.reject(new Error(browserLog || 'Chromium did not start.')), 8000)
+  const startup = setTimeout(
+    () => ready.reject(new Error(browserLog || 'Chromium did not start.')),
+    8000,
+  )
   let page
   try {
     const address = await ready.promise
     const targets = await (await fetch(`http://${address}/json/list`)).json()
-    page = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl)
+    page = new WebSocket(targets.find((target) => target.type === 'page').webSocketDebuggerUrl)
     const connected = Promise.withResolvers()
     page.addEventListener('open', connected.resolve, { once: true })
-    page.addEventListener('error', () => connected.reject(new Error('Could not connect to Chromium.')), { once: true })
+    page.addEventListener(
+      'error',
+      () => connected.reject(new Error('Could not connect to Chromium.')),
+      { once: true },
+    )
     await connected.promise
     let sequence = 0
     const requests = new Map()
@@ -55,7 +79,8 @@ export async function verifyAppBrowser(binary, url) {
     const errors = []
     page.addEventListener('message', ({ data }) => {
       const message = JSON.parse(data)
-      if (message.method === 'Runtime.consoleAPICalled') logs.push(message.params.args.map(item => item.value).join(' '))
+      if (message.method === 'Runtime.consoleAPICalled')
+        logs.push(message.params.args.map((item) => item.value).join(' '))
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails)
       if (!message.id) return
       const request = requests.get(message.id)
@@ -72,11 +97,16 @@ export async function verifyAppBrowser(binary, url) {
       try {
         page.send(JSON.stringify({ id, method, params }))
         return await result.promise
+      } finally {
+        clearTimeout(timer)
       }
-      finally { clearTimeout(timer) }
     }
     async function evaluate(expression) {
-      const answer = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+      const answer = await send('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      })
       const exception = answer.exceptionDetails
       if (exception) throw new Error(exception.exception?.description ?? exception.text)
       return answer.result.value
@@ -105,8 +135,11 @@ export async function verifyAppBrowser(binary, url) {
     })
     await send('Page.navigate', { url: `${url}/?token=browser-ssr&audit=ambient` })
     const loading = setTimeout(() => loaded.reject(new Error('Fixture page did not load.')), 8000)
-    try { await loaded.promise }
-    finally { clearTimeout(loading) }
+    try {
+      await loaded.promise
+    } finally {
+      clearTimeout(loading)
+    }
     await text('#ready', 'true')
     await text('#request', ':0')
     await text('#hydrated', '17')
@@ -126,22 +159,33 @@ export async function verifyAppBrowser(binary, url) {
     await text('#other', '2:2')
     await click('#unmount')
     assert.equal(await evaluate('document.querySelector("#other") === null'), true)
-    assert.equal(logs.filter(line => line.includes('APP_FIXTURE:shared-cleaned:')).length, 1)
-    assert.equal(logs.filter(line => line.includes('APP_FIXTURE:layer-plugin')).length, 1)
-    assert.equal(logs.filter(line => line.includes('APP_FIXTURE:client-entry')).length, 1)
-    assert.equal(logs.filter(line => line.includes('APP_FIXTURE:owned-cleaned:browser-first')).length, 1)
-    assert.equal(logs.filter(line => line.includes('disposal failed for service "fixture-owned"')).length, 1)
-    assert.doesNotMatch(logs.join('\n'), /SECRET_BROWSER_FIXTURE|Hydration completed but contains mismatches/)
+    assert.equal(logs.filter((line) => line.includes('APP_FIXTURE:shared-cleaned:')).length, 1)
+    assert.equal(logs.filter((line) => line.includes('APP_FIXTURE:layer-plugin')).length, 1)
+    assert.equal(logs.filter((line) => line.includes('APP_FIXTURE:client-entry')).length, 1)
+    assert.equal(
+      logs.filter((line) => line.includes('APP_FIXTURE:owned-cleaned:browser-first')).length,
+      1,
+    )
+    assert.equal(
+      logs.filter((line) => line.includes('disposal failed for service "fixture-owned"')).length,
+      1,
+    )
+    assert.doesNotMatch(
+      logs.join('\n'),
+      /SECRET_BROWSER_FIXTURE|Hydration completed but contains mismatches/,
+    )
     assert.deepEqual(errors, [])
-    console.log('Chromium hydration, reactivity, navigation, scoped cleanup and App unmount passed.')
-  }
-  finally {
+    console.log(
+      'Chromium hydration, reactivity, navigation, scoped cleanup and App unmount passed.',
+    )
+  } finally {
     clearTimeout(startup)
     page?.close()
     browser.kill('SIGTERM')
     const kill = setTimeout(() => browser.kill('SIGKILL'), 4000)
-    try { await exited }
-    finally {
+    try {
+      await exited
+    } finally {
       clearTimeout(kill)
       await rm(profile, { recursive: true, force: true })
     }

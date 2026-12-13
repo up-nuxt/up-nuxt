@@ -1,4 +1,8 @@
-import { createService as createNitro, useDatabaseService, useService as useNitro } from '#up-nuxt/services/nitro'
+import {
+  createService as createNitro,
+  useDatabaseService,
+  useService as useNitro,
+} from '#up-nuxt/services/nitro'
 
 export function checkNitroTypes(key: 'database' | 'worker') {
   const nitroNamed: 'nitro' = useAuditValueService().runtime

@@ -4,30 +4,48 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadNuxt } from '@nuxt/kit'
-import { defineNuxtModule, defineUpNuxtModule, useUpNuxt, KIT_PROTOCOL, UpNuxtError } from '@up-nuxt/kit'
+import {
+  defineNuxtModule,
+  defineUpNuxtModule,
+  useUpNuxt,
+  KIT_PROTOCOL,
+  UpNuxtError,
+} from '@up-nuxt/kit'
 
 const cwd = fileURLToPath(new URL('./fixtures', import.meta.url))
 const provider = join(cwd, 'provider.mjs')
 const consumer = join(cwd, 'consumer.mjs')
 
 async function createApp(t, modules, overrides = {}) {
-  const app = await loadNuxt({ cwd, ready: false, dev: false, overrides: { modules, ...overrides } })
+  const app = await loadNuxt({
+    cwd,
+    ready: false,
+    dev: false,
+    overrides: { modules, ...overrides },
+  })
   t.after(() => app.close())
   return app
 }
 
-for (const order of [[provider, consumer], [consumer, provider]]) {
+for (const order of [
+  [provider, consumer],
+  [consumer, provider],
+]) {
   for (const transitive of [false, true]) {
     const first = order[0] === provider ? 'provider' : 'consumer'
-    test(`${transitive ? 'transitive' : 'direct'} registration, ${first} first, precedes the real Nuxt scan`, async t => {
-      const modules = transitive ? [defineNuxtModule({
-        meta: { name: 'test-parent' },
-        moduleDependencies: Object.fromEntries(order.map(name => [name, {}])),
-      })] : order
+    test(`${transitive ? 'transitive' : 'direct'} registration, ${first} first, precedes the real Nuxt scan`, async (t) => {
+      const modules = transitive
+        ? [
+            defineNuxtModule({
+              meta: { name: 'test-parent' },
+              moduleDependencies: Object.fromEntries(order.map((name) => [name, {}])),
+            }),
+          ]
+        : order
       const app = await createApp(t, modules)
       const imported = []
-      app.hook('imports:extend', entries => {
-        imported.push(...entries.filter(entry => entry.name === 'useProbe'))
+      app.hook('imports:extend', (entries) => {
+        imported.push(...entries.filter((entry) => entry.name === 'useProbe'))
       })
       await app.ready()
       const up = useUpNuxt(app)
@@ -39,7 +57,7 @@ for (const order of [[provider, consumer], [consumer, provider]]) {
   }
 }
 
-test('Nuxt still owns metadata, options, dependencies and duplicate registration', async t => {
+test('Nuxt still owns metadata, options, dependencies and duplicate registration', async (t) => {
   let runs = 0
   let dependencies = 0
   const mod = defineUpNuxtModule({
@@ -55,22 +73,29 @@ test('Nuxt still owns metadata, options, dependencies and duplicate registration
       runs++
       assert.deepEqual(options, { enabled: false, label: 'inline' })
       assert.equal(useUpNuxt(), useUpNuxt(nuxt))
-      up.onReady(reader => assert.ok(reader.get('features:sources')))
+      up.onReady((reader) => assert.ok(reader.get('features:sources')))
     },
   })
   const meta = await mod.getMeta()
   assert.equal(meta.name, '@up-nuxt/example')
   assert.equal(meta.version, '0.5.0')
   assert.equal(meta.compatibility.nuxt, '^4.7.1')
-  const app = await createApp(t, [[mod, { label: 'inline' }], [mod, { label: 'inline' }]], {
-    exampleConfig: { enabled: false },
-  })
+  const app = await createApp(
+    t,
+    [
+      [mod, { label: 'inline' }],
+      [mod, { label: 'inline' }],
+    ],
+    {
+      exampleConfig: { enabled: false },
+    },
+  )
   await app.ready()
   assert.equal(runs, 1)
   assert.equal(dependencies, 1)
 })
 
-test('each instance owns its snapshot, including when a second physical Kit copy participates', async t => {
+test('each instance owns its snapshot, including when a second physical Kit copy participates', async (t) => {
   const dir = await mkdtemp(join(import.meta.dirname, '../node_modules/kit-copy-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   await cp(new URL('../dist', import.meta.url), join(dir, 'dist'), { recursive: true })
@@ -81,7 +106,7 @@ test('each instance owns its snapshot, including when a second physical Kit copy
     name: 'other',
     setup(_, nuxt, up) {
       assert.equal(copy.useUpNuxt(nuxt), useUpNuxt(nuxt))
-      up.onReady(reader => assert.equal(reader.require('features:sources')[0].featureId, 'demo'))
+      up.onReady((reader) => assert.equal(reader.require('features:sources')[0].featureId, 'demo'))
     },
   })
   const a = await createApp(t, [provider, other])
@@ -99,15 +124,19 @@ test('each instance owns its snapshot, including when a second physical Kit copy
   assert.equal(second.phase, 'ready')
 })
 
-test('incompatible copies fail with a protocol diagnostic', async t => {
+test('incompatible copies fail with a protocol diagnostic', async (t) => {
   const app = await createApp(t, [])
   app[Symbol.for('@up-nuxt/kit/context')] = { protocol: KIT_PROTOCOL + 1 }
-  assert.throws(() => useUpNuxt(app), error =>
-    error instanceof UpNuxtError && error.diagnostic.code === 'INCOMPATIBLE_KIT_VERSION')
+  assert.throws(
+    () => useUpNuxt(app),
+    (error) => error instanceof UpNuxtError && error.diagnostic.code === 'INCOMPATIBLE_KIT_VERSION',
+  )
 })
 
-test('feature metadata is copied, frozen and restricted to the public contract', async t => {
-  const sources = [{ featureId: 'shop', scope: 'server', directory: '/shop', layer: 'base', extra: {} }]
+test('feature metadata is copied, frozen and restricted to the public contract', async (t) => {
+  const sources = [
+    { featureId: 'shop', scope: 'server', directory: '/shop', layer: 'base', extra: {} },
+  ]
   const mod = defineUpNuxtModule({
     name: 'snapshot',
     setup(_, nuxt, up) {
@@ -116,7 +145,9 @@ test('feature metadata is copied, frozen and restricted to the public contract',
       sources.length = 0
       up.onReady(({ require }) => {
         const snapshot = require('features:sources')
-        assert.deepEqual(snapshot, [{ featureId: 'shop', scope: 'server', directory: '/shop', layer: 'base' }])
+        assert.deepEqual(snapshot, [
+          { featureId: 'shop', scope: 'server', directory: '/shop', layer: 'base' },
+        ])
         assert.ok(Object.isFrozen(snapshot))
         assert.ok(Object.isFrozen(snapshot[0]))
       })
@@ -127,7 +158,7 @@ test('feature metadata is copied, frozen and restricted to the public contract',
   assert.equal(useUpNuxt(app).capabilities.provide, undefined)
 })
 
-test('setup returning false retracts capabilities and callbacks', async t => {
+test('setup returning false retracts capabilities and callbacks', async (t) => {
   const skipped = defineUpNuxtModule({
     name: 'skipped',
     setup(_, nuxt, up) {
@@ -141,10 +172,13 @@ test('setup returning false retracts capabilities and callbacks', async t => {
   assert.deepEqual(useUpNuxt(app).modules, ['@up-nuxt/provider'])
 })
 
-test('disabled module is absent from the shared registry', async t => {
+test('disabled module is absent from the shared registry', async (t) => {
   const disabled = defineUpNuxtModule({
-    name: 'disabled', configKey: 'disabledProbe',
-    setup() { assert.fail('disabled setup') },
+    name: 'disabled',
+    configKey: 'disabledProbe',
+    setup() {
+      assert.fail('disabled setup')
+    },
   })
   const app = await createApp(t, [disabled, provider], { disabledProbe: false })
   await app.ready()
@@ -152,21 +186,33 @@ test('disabled module is absent from the shared registry', async t => {
 })
 
 for (const [code, setup] of [
-  ['CAPABILITIES_NOT_READY', up => up.capabilities.get('features:sources')],
-  ['MISSING_CAPABILITY', up => up.onReady(reader => reader.require('features:sources'))],
-  ['REGISTRATION_CLOSED', up => up.onReady(() => up.capabilities.provide('features:sources', []))],
-  ['DUPLICATE_CAPABILITY', up => up.capabilities.provide('features:sources', [])],
-  ['INVALID_FEATURE_SOURCES', up => up.capabilities.provide('features:sources', [
-    { featureId: 'shop', scope: 'shared', directory: '/shop' },
-  ])],
+  ['CAPABILITIES_NOT_READY', (up) => up.capabilities.get('features:sources')],
+  ['MISSING_CAPABILITY', (up) => up.onReady((reader) => reader.require('features:sources'))],
+  [
+    'REGISTRATION_CLOSED',
+    (up) => up.onReady(() => up.capabilities.provide('features:sources', [])),
+  ],
+  ['DUPLICATE_CAPABILITY', (up) => up.capabilities.provide('features:sources', [])],
+  [
+    'INVALID_FEATURE_SOURCES',
+    (up) =>
+      up.capabilities.provide('features:sources', [
+        { featureId: 'shop', scope: 'shared', directory: '/shop' },
+      ]),
+  ],
 ]) {
-  test(`${code} rejects startup and exposes no partial data`, async t => {
+  test(`${code} rejects startup and exposes no partial data`, async (t) => {
     const mod = defineUpNuxtModule({
       name: 'broken',
-      setup(_, nuxt, up) { setup(up) },
+      setup(_, nuxt, up) {
+        setup(up)
+      },
     })
-    const app = await createApp(t, ['MISSING_CAPABILITY', 'INVALID_FEATURE_SOURCES'].includes(code) ? [mod] : [provider, mod])
-    await assert.rejects(app.ready(), error => {
+    const app = await createApp(
+      t,
+      ['MISSING_CAPABILITY', 'INVALID_FEATURE_SOURCES'].includes(code) ? [mod] : [provider, mod],
+    )
+    await assert.rejects(app.ready(), (error) => {
       assert.equal(error.diagnostic.code, code)
       assert.equal(error.diagnostic.module, '@up-nuxt/broken')
       if (code === 'DUPLICATE_CAPABILITY') assert.match(error.message, /@up-nuxt\/provider/)
@@ -179,7 +225,7 @@ for (const [code, setup] of [
   })
 }
 
-test('warnings retain immutable paths and scope, and are released on close', async t => {
+test('warnings retain immutable paths and scope, and are released on close', async (t) => {
   const paths = ['first', 'second']
   const mod = defineUpNuxtModule({
     name: 'diagnostics',

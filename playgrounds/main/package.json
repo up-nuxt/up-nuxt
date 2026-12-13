@@ -8,8 +8,8 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "up-nuxt": "workspace:*",
     "nuxt": "catalog:",
+    "up-nuxt": "workspace:*",
     "vue": "catalog:"
   }
 }

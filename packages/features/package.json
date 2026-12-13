@@ -43,19 +43,19 @@
   "dependencies": {
     "@up-nuxt/kit": "workspace:^"
   },
+  "devDependencies": {
+    "@openfeature/server-sdk": "1.23.0",
+    "nuxt": "catalog:",
+    "vue": "catalog:"
+  },
   "peerDependencies": {
-    "nuxt": "^4.7.1",
-    "@openfeature/server-sdk": "^1.23.0"
+    "@openfeature/server-sdk": "^1.23.0",
+    "nuxt": "^4.7.1"
   },
   "peerDependenciesMeta": {
     "@openfeature/server-sdk": {
       "optional": true
     }
-  },
-  "devDependencies": {
-    "@openfeature/server-sdk": "1.23.0",
-    "nuxt": "catalog:",
-    "vue": "catalog:"
   },
   "engines": {
     "node": "^24.15.0 || ^26.0.0"

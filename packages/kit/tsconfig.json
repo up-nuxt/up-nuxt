@@ -4,8 +4,5 @@
     "exactOptionalPropertyTypes": true,
     "verbatimModuleSyntax": true
   },
-  "include": [
-    "src/**/*.ts",
-    "test/types/**/*.ts"
-  ]
+  "include": ["src/**/*.ts", "test/types/**/*.ts"]
 }

@@ -2,10 +2,20 @@
   "name": "@up-nuxt/kit",
   "version": "0.1.0",
   "description": "Shared build-time contracts and Nuxt module helpers for Up Nuxt.",
-  "type": "module",
+  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/kit",
+  "bugs": {
+    "url": "https://github.com/up-nuxt/up-nuxt/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
+    "directory": "packages/kit"
+  },
   "files": [
     "dist"
   ],
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -22,6 +32,9 @@
       "import": "./dist/devtools/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -30,31 +43,18 @@
     "prepack": "pnpm build"
   },
   "dependencies": {
+    "@nuxt/devtools-kit": "catalog:",
     "@nuxt/kit": "catalog:",
-    "@nuxt/schema": "catalog:",
-    "@nuxt/devtools-kit": "catalog:"
-  },
-  "peerDependencies": {
-    "nuxt": "^4.7.1"
+    "@nuxt/schema": "catalog:"
   },
   "devDependencies": {
     "nuxt": "catalog:",
     "vue": "catalog:"
   },
+  "peerDependencies": {
+    "nuxt": "^4.7.1"
+  },
   "engines": {
     "node": "^24.15.0 || ^26.0.0"
-  },
-  "license": "MIT",
-  "homepage": "https://github.com/up-nuxt/up-nuxt/tree/main/packages/kit",
-  "bugs": {
-    "url": "https://github.com/up-nuxt/up-nuxt/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/up-nuxt/up-nuxt.git",
-    "directory": "packages/kit"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

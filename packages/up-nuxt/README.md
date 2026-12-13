@@ -18,10 +18,10 @@ export default defineNuxtConfig({
 
 The default preset enables all three modules with their own defaults.
 
-| Option | Package | What to put in the app |
-| --- | --- | --- |
+| Option        | Package                   | What to put in the app                             |
+| ------------- | ------------------------- | -------------------------------------------------- |
 | `up.features` | `@up-nuxt/features@0.1.1` | Components under `features/<name>/app/components/` |
-| `up.states` | `@up-nuxt/states@1.1.2` | Shared composables in `app/states/` |
+| `up.states`   | `@up-nuxt/states@1.1.2`   | Shared composables in `app/states/`                |
 | `up.services` | `@up-nuxt/services@0.1.0` | Factories in `app/services/` or `server/services/` |
 
 Feature-local state and service directories are outside this release.

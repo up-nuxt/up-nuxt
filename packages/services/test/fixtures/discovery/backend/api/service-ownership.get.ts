@@ -3,8 +3,7 @@ export default defineEventHandler(() => {
   let denied = false
   try {
     createWorkerService('handler')
-  }
-  catch (error) {
+  } catch (error) {
     denied = error instanceof Error && error.message.includes('active service factory owner')
   }
   const { left, right, shared } = useProcessingService()
@@ -12,7 +11,10 @@ export default defineEventHandler(() => {
     denied,
     left: [left.name, left.run(), left.run()],
     right: [right.name, right.run()],
-    shared: left.database === right.database && shared === left.database && shared === useDatabaseService(),
+    shared:
+      left.database === right.database &&
+      shared === left.database &&
+      shared === useDatabaseService(),
     cleanupFails: useClosingService(),
   }
 })

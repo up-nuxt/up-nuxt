@@ -1,6 +1,15 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -126,7 +135,11 @@ async function fixture(
       srcDir: 'app', devtools: false, compatibilityDate: '2026-11-17',
       feature: { pages: { enabled: true }, server: { enabled: true }, flags: ${JSON.stringify(options) ?? 'undefined'} },
     })`
-    for (const [name, value] of Object.entries({ ...files, 'nuxt.config.ts': config, ...overrides })) {
+    for (const [name, value] of Object.entries({
+      ...files,
+      'nuxt.config.ts': config,
+      ...overrides,
+    })) {
       await mkdir(dirname(join(root, name)), { recursive: true })
       await writeFile(join(root, name), value)
     }
@@ -154,19 +167,39 @@ async function withServer(
   const reservation = createServer().listen(0, '127.0.0.1')
   await once(reservation, 'listening')
   const address = reservation.address()
-  await new Promise<void>((done, fail) => reservation.close((error) => error ? fail(error) : done()))
+  await new Promise<void>((done, fail) =>
+    reservation.close((error) => (error ? fail(error) : done())),
+  )
   if (!address || typeof address === 'string') throw new Error('No test port')
   const port = String(address.port)
   const args = dev
-    ? [join(project, 'node_modules/nuxt/bin/nuxt.mjs'), 'dev', root, '--host', '127.0.0.1', '--port', port, '--no-fork']
+    ? [
+        join(project, 'node_modules/nuxt/bin/nuxt.mjs'),
+        'dev',
+        root,
+        '--host',
+        '127.0.0.1',
+        '--port',
+        port,
+        '--no-fork',
+      ]
     : [join(root, '.output/server/index.mjs')]
   const child = spawn(process.execPath, args, {
-    env: { ...process.env, NODE_ENV: dev ? 'development' : 'production', PORT: port, HOST: '127.0.0.1' },
+    env: {
+      ...process.env,
+      NODE_ENV: dev ? 'development' : 'production',
+      PORT: port,
+      HOST: '127.0.0.1',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let output = ''
-  child.stdout.on('data', (data) => { output += data })
-  child.stderr.on('data', (data) => { output += data })
+  child.stdout.on('data', (data) => {
+    output += data
+  })
+  child.stderr.on('data', (data) => {
+    output += data
+  })
   const request = (path: string, identity = 'private-off-7216') =>
     fetch(`http://127.0.0.1:${port}${path}`, {
       headers: { 'x-fixture-identity': identity },
@@ -174,7 +207,13 @@ async function withServer(
     })
   try {
     for (let attempt = 0; attempt < 150; attempt++) {
-      if (await request('/shop').then((response) => response.ok, () => false)) return await run(request)
+      if (
+        await request('/shop').then(
+          (response) => response.ok,
+          () => false,
+        )
+      )
+        return await run(request)
       if (child.exitCode !== null) break
       await new Promise((done) => setTimeout(done, 100))
     }
@@ -190,72 +229,116 @@ async function withServer(
   }
 }
 
-it('evaluates inherited flags with isolated request contexts through production HTTP and SSR', { timeout: 45_000 }, async () => {
-  await fixture(flags, async (root) => {
-    await buildFixture(root)
-    await withServer(root, false, async (request) => {
-      const [on, off, providerError] = await Promise.all([
-        request('/api/availability', 'private-on-7216').then((r) => r.json()),
-        request('/api/availability', 'private-off-7216').then((r) => r.json()),
-        request('/api/defaults', 'private-error-7216').then((r) => r.json()),
-      ])
-      expect(on).toEqual({
-        first: true, second: true, native: true, qualified: true,
-        group: true, inherited: true, unbound: true, override: true,
+it(
+  'evaluates inherited flags with isolated request contexts through production HTTP and SSR',
+  { timeout: 45_000 },
+  async () => {
+    await fixture(flags, async (root) => {
+      await buildFixture(root)
+      await withServer(root, false, async (request) => {
+        const [on, off, providerError] = await Promise.all([
+          request('/api/availability', 'private-on-7216').then((r) => r.json()),
+          request('/api/availability', 'private-off-7216').then((r) => r.json()),
+          request('/api/defaults', 'private-error-7216').then((r) => r.json()),
+        ])
+        expect(on).toEqual({
+          first: true,
+          second: true,
+          native: true,
+          qualified: true,
+          group: true,
+          inherited: true,
+          unbound: true,
+          override: true,
+        })
+        expect(off).toEqual({
+          first: false,
+          second: false,
+          native: true,
+          qualified: false,
+          group: false,
+          inherited: false,
+          unbound: true,
+          override: true,
+        })
+        expect(providerError).toEqual({ shop: false, support: true })
+        const disabledNativeParent = await request('/api/availability', 'native-parent-off').then(
+          (r) => r.json(),
+        )
+        expect(disabledNativeParent).toMatchObject({ first: true, native: true, qualified: false })
+        expect(await request('/api/shop/availability', 'trusted-on').then((r) => r.json())).toBe(
+          true,
+        )
+        expect(await request('/api/shop/availability').then((r) => r.json())).toBe(false)
+        expect(await request('/api/errors').then((r) => r.json())).toEqual([
+          expect.stringContaining('FEATURE_FLAGS_ID'),
+          expect.stringContaining('FEATURE_FLAGS_KIND'),
+          expect.stringContaining('FEATURE_FLAGS_KIND'),
+        ])
+        const [yes, no] = await Promise.all([
+          request('/', 'trusted-on').then((r) => r.text()),
+          request('/').then((r) => r.text()),
+        ])
+        expect(yes).toContain('<p id="availability">AVAILABLE</p>')
+        expect(no).toContain('<p id="availability">UNAVAILABLE</p>')
+        expect(yes + no).not.toMatch(/PRIVATE_|private-on-7216|trusted-on/)
       })
-      expect(off).toEqual({
-        first: false, second: false, native: true, qualified: false,
-        group: false, inherited: false, unbound: true, override: true,
-      })
-      expect(providerError).toEqual({ shop: false, support: true })
-      const disabledNativeParent = await request('/api/availability', 'native-parent-off').then((r) => r.json())
-      expect(disabledNativeParent).toMatchObject({ first: true, native: true, qualified: false })
-      expect(await request('/api/shop/availability', 'trusted-on').then((r) => r.json())).toBe(true)
-      expect(await request('/api/shop/availability').then((r) => r.json())).toBe(false)
-      expect(await request('/api/errors').then((r) => r.json())).toEqual([
-        expect.stringContaining('FEATURE_FLAGS_ID'),
-        expect.stringContaining('FEATURE_FLAGS_KIND'),
-        expect.stringContaining('FEATURE_FLAGS_KIND'),
-      ])
-      const [yes, no] = await Promise.all([
-        request('/', 'trusted-on').then((r) => r.text()),
-        request('/').then((r) => r.text()),
-      ])
-      expect(yes).toContain('<p id="availability">AVAILABLE</p>')
-      expect(no).toContain('<p id="availability">UNAVAILABLE</p>')
-      expect(yes + no).not.toMatch(/PRIVATE_|private-on-7216|trusted-on/)
-    })
 
-    const publicDir = join(root, '.output/public')
-    const assets = (await readdir(publicDir, { recursive: true }))
-      .filter((name) => /\.(?:js|json|map|html)$/.test(name))
-    expect(assets.length).toBeGreaterThan(0)
-    for (const asset of assets) {
-      expect(await readFile(join(publicDir, asset), 'utf8')).not.toMatch(
-        /PRIVATE_|private-(?:on|off|error)-7216|trusted-on|openfeature\/server-sdk|PROVIDER_CONFIGURATION_CHANGED|feature-client\.ts|FEATURE_FLAGS_UNAVAILABLE|@pages:feature/,
+      const publicDir = join(root, '.output/public')
+      const assets = (await readdir(publicDir, { recursive: true })).filter((name) =>
+        /\.(?:js|json|map|html)$/.test(name),
       )
-    }
-  })
-})
+      expect(assets.length).toBeGreaterThan(0)
+      for (const asset of assets) {
+        expect(await readFile(join(publicDir, asset), 'utf8')).not.toMatch(
+          /PRIVATE_|private-(?:on|off|error)-7216|trusted-on|openfeature\/server-sdk|PROVIDER_CONFIGURATION_CHANGED|feature-client\.ts|FEATURE_FLAGS_UNAVAILABLE|@pages:feature/,
+        )
+      }
+    })
+  },
+)
 
 it('runs the opt-in integration in the Nitro development worker', { timeout: 45_000 }, async () => {
-  await fixture(flags, (root) => withServer(root, true, async (request) => {
-    expect(await request('/api/shop/availability', 'trusted-on').then((r) => r.json())).toBe(true)
-    expect(await request('/api/shop/availability').then((r) => r.json())).toBe(false)
-  }))
+  await fixture(flags, (root) =>
+    withServer(root, true, async (request) => {
+      expect(await request('/api/shop/availability', 'trusted-on').then((r) => r.json())).toBe(true)
+      expect(await request('/api/shop/availability').then((r) => r.json())).toBe(false)
+    }),
+  )
 })
 
 it.each([
   ['missing file', { serverClient: './server/missing.ts' }, {}],
-  ['failed initialization', {}, { 'server/feature-client.ts': "export default async () => { throw new Error('PRIVATE_STARTUP_7216') }" }],
-  ['unbound provider', {}, { 'server/feature-client.ts': "import { OpenFeature } from '@openfeature/server-sdk'; export default OpenFeature.getClient()" }],
+  [
+    'failed initialization',
+    {},
+    {
+      'server/feature-client.ts':
+        "export default async () => { throw new Error('PRIVATE_STARTUP_7216') }",
+    },
+  ],
+  [
+    'unbound provider',
+    {},
+    {
+      'server/feature-client.ts':
+        "import { OpenFeature } from '@openfeature/server-sdk'; export default OpenFeature.getClient()",
+    },
+  ],
 ])('uses binding defaults for %s', { timeout: 45_000 }, async (_name, options, overrides) => {
-  await fixture({ ...flags, ...options, bindings: { shop: { key: 'unavailable', defaultValue: true } } }, async (root) => {
-    await buildFixture(root)
-    await withServer(root, false, async (request) => {
-      expect(await request('/api/defaults').then((r) => r.json())).toEqual({ shop: true, support: true })
-    })
-  }, overrides as Record<string, string>)
+  await fixture(
+    { ...flags, ...options, bindings: { shop: { key: 'unavailable', defaultValue: true } } },
+    async (root) => {
+      await buildFixture(root)
+      await withServer(root, false, async (request) => {
+        expect(await request('/api/defaults').then((r) => r.json())).toEqual({
+          shop: true,
+          support: true,
+        })
+      })
+    },
+    overrides as Record<string, string>,
+  )
 })
 
 it.each([

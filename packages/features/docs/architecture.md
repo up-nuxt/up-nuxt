@@ -10,12 +10,12 @@ The development app pins Nuxt 4.7.1. `@up-nuxt/kit@0.1.0` supplies Kit and Schem
 
 ## Declaration locations and runtime layouts
 
-| Declaration location | Discovery | Layout | Runtime scope paths |
-| --- | --- | --- | --- |
-| `<srcDir>/features/shop` | feature-container | app | declaration itself |
-| `<serverDir>/features/shop` | feature-container | server | declaration itself |
-| `<rootDir>/features/shop` | feature-container | full-stack | `app/`, `server/` beneath declaration |
-| `<rootDir>/(shop)` | project-group | full-stack | `app/`, `server/` beneath declaration |
+| Declaration location        | Discovery         | Layout     | Runtime scope paths                   |
+| --------------------------- | ----------------- | ---------- | ------------------------------------- |
+| `<srcDir>/features/shop`    | feature-container | app        | declaration itself                    |
+| `<serverDir>/features/shop` | feature-container | server     | declaration itself                    |
+| `<rootDir>/features/shop`   | feature-container | full-stack | `app/`, `server/` beneath declaration |
+| `<rootDir>/(shop)`          | project-group     | full-stack | `app/`, `server/` beneath declaration |
 
 Root options remain `feature.roots.general`, `app`, and `server` (path or `false`). Defaults append `features` to Nuxt's resolved rootDir/srcDir/serverDir. Relative overrides resolve from rootDir. The role `general` now means full-stack layout, not implicit application resources. Literal `app/` and `server/` within full-stack declarations are scope boundaries, independent of the project's customized srcDir/serverDir names.
 
@@ -70,15 +70,15 @@ App scopes recognize components, composables, pages, utils, middleware, plugins 
 
 Invalid examples:
 
-| Path | Diagnostic |
-| --- | --- |
-| `features/shop/components`, `features/shop/api` | INVALID_RESOURCE_LOCATION: explicit scope required |
-| `features/shop/app/features/checkout` | MISPLACED_DECLARATION: nest beside scopes |
-| `features/shop/server/(checkout)` | MISPLACED_DECLARATION |
-| `app/features/shop/server/api` | INVALID_SCOPE: server boundary inside app declaration |
-| `server/features/shop/server/api` | INVALID_SCOPE: redundant runtime boundary |
-| `server/features/shop/components` | INVALID_RESOURCE_LOCATION: app resource in server scope |
-| full-stack `shared/` | UNSUPPORTED_SCOPE |
+| Path                                            | Diagnostic                                              |
+| ----------------------------------------------- | ------------------------------------------------------- |
+| `features/shop/components`, `features/shop/api` | INVALID_RESOURCE_LOCATION: explicit scope required      |
+| `features/shop/app/features/checkout`           | MISPLACED_DECLARATION: nest beside scopes               |
+| `features/shop/server/(checkout)`               | MISPLACED_DECLARATION                                   |
+| `app/features/shop/server/api`                  | INVALID_SCOPE: server boundary inside app declaration   |
+| `server/features/shop/server/api`               | INVALID_SCOPE: redundant runtime boundary               |
+| `server/features/shop/components`               | INVALID_RESOURCE_LOCATION: app resource in server scope |
+| full-stack `shared/`                            | UNSUPPORTED_SCOPE                                       |
 
 Symlinks at recognized resource paths or runtime boundaries are rejected with `SYMLINK_RESOURCE` without traversing the target. Symlinks at unrelated opaque paths remain ignored.
 
@@ -157,7 +157,6 @@ Collision and safety caches are instance-local and reset after success, collisio
 
 Core suites cover the four declaration locations, explicit boundaries, invalid old layouts, nested placement, selected root-group overlaps/aliases, shared rejection, cross-layout merging, identity/parent invariants, provenance, scope isolation, mutation protection and determinism. Real Nuxt fixtures cover naming, merged app resources, root groups, features inside groups, collisions with both prefix settings, disabled auto-import, native components and warning-count parity. Symlink tests inspect actual registration before/after link removal and on later scans. Lifecycle tests invoke Nuxt's real scan hooks across callback failure/retry and genuine collision. The playground consumes the built module and demonstrates auto-imports through actual SSR. Node 26 and cross-platform CI outcomes are distinct from local Node 24 verification.
 
-
 ## Composable auto-imports
 
 Set `feature.composables.autoImport: true` to register App-scope composable directories. The default is false. Nuxt's own `imports.scan: false` disables directory scanning, including feature imports. Explicit imports remain available.
@@ -173,7 +172,6 @@ Before Unimport deduplicates the native scan, `imports:extend` validates its can
 Registered directories are inspected without following symlinks before registration and checked again before scan results are published. The integration also checks the canonical source paths returned by star barrels. A link raises `FEATURE_COMPOSABLE_SYMLINK`. Unimport follows links during globbing, so a rescan can enumerate or read a newly linked file before the validation hook rejects the result. Explicit imports and named re-exports remain authored dependencies. Independently registered directories retain their own behavior.
 
 In development, Feature composable watch events also check filesystem identity. Nuxt 4.7 can skip an import rescan when a replacement resolves to a target with an older modification time. When validation rejects a rescan or a watch event, the integration restores the last validated external dynamic imports through Unimport's context API and regenerates Nuxt's runtime and declaration templates. Nuxt's static imports remain available. On Vite development servers the integration invalidates graph entries for revoked feature sources. Closing a Vite environment removes its graph from invalidation, including during a Vite restart. While a scan is rejected, middleware checks requests for revoked sources and files inside registered composable directories before Vite can serve cached transforms. Requests for linked or missing revoked sources in that scope return 503. Vite resolve and load hooks also reject affected source paths and linked targets. In the tested Nuxt development SSR setup, a page that uses the revoked source returns 500 with the validation error. Unrelated pages and Vite modules continue to be served. Production builds do not install this middleware. Fix the source and let Nuxt rescan, or restart the development server if the CLI or watcher does not recover. The automated development-server test verifies restart recovery. This protection applies once a scan detects an unsafe path. A request can race with filesystem changes or validation, and files already delivered to a client cannot be recalled. Verification covers the Vite builder.
-
 
 ## Pages and Native Route Groups
 
@@ -195,7 +193,6 @@ Pages root overlap with native Pages or Server scopes is rejected with `FEATURE_
 
 The checks are filesystem validation, with a race between inspection and reads or requests in flight. They cannot retract content already delivered. Independently authored imports and independently configured native Pages retain their own behavior. This integration is verified with Nuxt 4.7.1, its installed `unrouting` 0.3.2 and the Vite builder. The parser choice, mode handling and hook order need parity checks on Nuxt upgrades. The snapshot remains private build-time provenance. The flags integration consumes its canonical IDs and ancestry.
 
-
 ## Nitro server resources
 
 `feature.server.enabled` defaults to false. The integration consumes existing Server scopes and registers `api/`, `routes/`, `middleware/` and `plugins/`. Explicit `utils/` and `types/` imports use ordinary TypeScript resolution. Nuxt and Nitro continue to auto-import utilities through their native scan roots; enabling Feature Server registration adds no server or client utility scanning.
@@ -211,7 +208,6 @@ Feature resource trees and canonical paths are validated before registration. A 
 Nitro ignore patterns use the installed globber's native interpretation. Relative patterns such as `api/private/**` are evaluated from each Server scope, including the leading resource directory. Absolute patterns apply to their physical paths. A leading slash does not mean scope-relative. Config hooks registered during module setup can supply patterns before Feature registration. Tree safety checks still inspect ignored directories for symlinks.
 
 Feature Server registration supports Nitro 2.13.6 and 2.14.0. It resolves Nitro's package metadata from Nuxt's installed Nitro builder before loading the v2 adapter. Package metadata is authoritative because the published 2.13.6 build embeds 2.13.5 in its runtime metadata. Unknown or unsupported versions report `FEATURE_SERVER_NITRO_VERSION`. Disabled registration skips this compatibility check. The file syntax, dev-handler lifecycle and Rollup metadata IDs are version-specific. The current tests use Nuxt and Kit 4.7.0, Nitro 2.14.0, H3 1.15.11 and Radix3 1.1.2. Server evaluation is an independent, opt-in integration.
-
 
 ## Server-side feature availability
 
